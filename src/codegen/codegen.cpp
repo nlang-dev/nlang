@@ -1682,6 +1682,19 @@ bool Codegen::emitVarStmt(const Stmt& stmt) {
                                 if (isLater) {
                                     LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
                                     LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
+                                    // Re-initializing an object must not leak and
+                                    // re-zero its later buffer: allocate once.
+                                    LLVMValueRef existing =
+                                        LLVMBuildLoad2(builder_, fi.type, fptr, "later.cur");
+                                    LLVMValueRef isNull =
+                                        LLVMBuildIsNull(builder_, existing, "later.isnull");
+                                    LLVMBasicBlockRef allocBlock = LLVMAppendBasicBlockInContext(
+                                        context_, currentFunction_, "later.alloc");
+                                    LLVMBasicBlockRef skipBlock = LLVMAppendBasicBlockInContext(
+                                        context_, currentFunction_, "later.skip");
+                                    LLVMBuildCondBr(builder_, isNull, allocBlock, skipBlock);
+
+                                    LLVMPositionBuilderAtEnd(builder_, allocBlock);
                                     LLVMTypeRef mallocParamTys[] = {i32t};
                                     LLVMTypeRef mallocTy = LLVMFunctionType(i8p, mallocParamTys, 1, 0);
                                     LLVMValueRef mallocFn = LLVMGetNamedFunction(llvmModule_, "malloc");
@@ -1695,6 +1708,9 @@ bool Codegen::emitVarStmt(const Stmt& stmt) {
                                     LLVMValueRef memsetArgs[] = {buf, LLVMConstInt(i32t, 0, 0), sz};
                                     LLVMBuildCall2(builder_, memsetTy, memsetFn, memsetArgs, 3, "");
                                     LLVMBuildStore(builder_, coerce(buf, fi.type), fptr);
+                                    LLVMBuildBr(builder_, skipBlock);
+
+                                    LLVMPositionBuilderAtEnd(builder_, skipBlock);
                                 }
                             }
                         }
@@ -2227,6 +2243,19 @@ LLVMValueRef Codegen::emitName(const Expr& expr) {
                                 if (isLater) {
                                     LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
                                     LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
+                                    // Re-initializing an object must not leak and
+                                    // re-zero its later buffer: allocate once.
+                                    LLVMValueRef existing =
+                                        LLVMBuildLoad2(builder_, fi.type, fptr, "later.cur");
+                                    LLVMValueRef isNull =
+                                        LLVMBuildIsNull(builder_, existing, "later.isnull");
+                                    LLVMBasicBlockRef allocBlock = LLVMAppendBasicBlockInContext(
+                                        context_, currentFunction_, "later.alloc");
+                                    LLVMBasicBlockRef skipBlock = LLVMAppendBasicBlockInContext(
+                                        context_, currentFunction_, "later.skip");
+                                    LLVMBuildCondBr(builder_, isNull, allocBlock, skipBlock);
+
+                                    LLVMPositionBuilderAtEnd(builder_, allocBlock);
                                     LLVMTypeRef mallocParamTys[] = {i32t};
                                     LLVMTypeRef mallocTy = LLVMFunctionType(i8p, mallocParamTys, 1, 0);
                                     LLVMValueRef mallocFn = LLVMGetNamedFunction(llvmModule_, "malloc");
@@ -2240,6 +2269,9 @@ LLVMValueRef Codegen::emitName(const Expr& expr) {
                                     LLVMValueRef memsetArgs[] = {buf, LLVMConstInt(i32t, 0, 0), sz};
                                     LLVMBuildCall2(builder_, memsetTy, memsetFn, memsetArgs, 3, "");
                                     LLVMBuildStore(builder_, coerce(buf, fi.type), fptr);
+                                    LLVMBuildBr(builder_, skipBlock);
+
+                                    LLVMPositionBuilderAtEnd(builder_, skipBlock);
                                 }
                             }
                         }
