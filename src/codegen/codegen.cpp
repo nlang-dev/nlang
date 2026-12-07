@@ -234,6 +234,33 @@ bool Codegen::generate() {
         }
     }
 
+    // nlib is always preloaded, so in an executable most of it is dead:
+    // drop functions nothing references. Object-only builds keep everything.
+    if (LLVMGetNamedFunction(llvmModule_, "main") != nullptr) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            std::vector<LLVMValueRef> dead;
+            for (LLVMValueRef fn = LLVMGetFirstFunction(llvmModule_); fn != nullptr;
+                 fn = LLVMGetNextFunction(fn)) {
+                if (LLVMIsDeclaration(fn)) {
+                    continue;
+                }
+                const char* name = LLVMGetValueName(fn);
+                if (name != nullptr && std::string(name) == "main") {
+                    continue;
+                }
+                if (LLVMGetFirstUse(fn) == nullptr) {
+                    dead.push_back(fn);
+                }
+            }
+            for (LLVMValueRef fn : dead) {
+                LLVMDeleteFunction(fn);
+                changed = true;
+            }
+        }
+    }
+
     return diagnostics_.errorCount() == errorsAtStart_;
 }
 
@@ -808,6 +835,7 @@ void Codegen::predeclareFunctions() {
             }
         }
     }
+
 }
 
 void Codegen::emitGlobals() {
@@ -841,8 +869,6 @@ void Codegen::emitGlobals() {
             }
 
             for (const auto& name : item.names) {
-                LLVMValueRef global =
-                    LLVMAddGlobal(llvmModule_, type, name.c_str());
                 LLVMValueRef init = nullptr;
                 if (item.init) {
                     if (item.init->kind == ExprKind::IntLiteral) {
@@ -860,15 +886,23 @@ void Codegen::emitGlobals() {
                         init = LLVMConstInt(type, decodeChar(item.init->text), 0);
                     }
                 }
-                if (init != nullptr) {
-                    LLVMSetInitializer(global, init);
-                } else {
-                    LLVMSetInitializer(global, LLVMConstNull(type));
-                }
 
                 const bool isConst =
                     std::find(decl->attributes.begin(), decl->attributes.end(),
                               std::string("const")) != decl->attributes.end();
+                // Const literals fold at use sites, so they cost no image bytes.
+                if (isConst && init != nullptr) {
+                    constantValues_[name] = init;
+                    globalTypes_[name] = semantic;
+                    continue;
+                }
+
+                LLVMValueRef global =
+                    LLVMAddGlobal(llvmModule_, type, name.c_str());
+                // N-level globals are only used inside this translation unit;
+                // internal linkage lets the linker drop unreferenced ones.
+                LLVMSetLinkage(global, LLVMInternalLinkage);
+                LLVMSetInitializer(global, init != nullptr ? init : LLVMConstNull(type));
                 if (isConst) {
                     LLVMSetGlobalConstant(global, 1);
                 }
@@ -2032,6 +2066,10 @@ bool Codegen::isTrivialImage() const {
         if (LLVMIsDeclaration(fn)) {
             continue;
         }
+        // COMDAT functions are dropped by the linker when unreferenced.
+        if (LLVMGetLinkage(fn) == LLVMLinkOnceODRLinkage) {
+            continue;
+        }
         if (++definitions > 1) {
             return false;
         }
@@ -2102,6 +2140,9 @@ LLVMValueRef Codegen::emitName(const Expr& expr) {
         LLVMValueRef global = globals_[name];
         return LLVMBuildLoad2(builder_, LLVMGlobalGetValueType(global), global,
                               name.c_str());
+    }
+    if (auto it = constantValues_.find(name); it != constantValues_.end()) {
+        return it->second;
     }
     {
         FieldInfo field;
@@ -3551,6 +3592,13 @@ LLVMValueRef Codegen::coerce(LLVMValueRef value, LLVMTypeRef target) {
     if ((sourceKind == LLVMDoubleTypeKind || sourceKind == LLVMFloatTypeKind) &&
         targetKind == LLVMIntegerTypeKind) {
         return LLVMBuildFPToSI(builder_, value, target, "fptosi");
+    }
+
+    if (sourceKind == LLVMPointerTypeKind && targetKind == LLVMIntegerTypeKind) {
+        return LLVMBuildPtrToInt(builder_, value, target, "ptrtoint");
+    }
+    if (sourceKind == LLVMIntegerTypeKind && targetKind == LLVMPointerTypeKind) {
+        return LLVMBuildIntToPtr(builder_, value, target, "inttoptr");
     }
 
     if (sourceKind == LLVMFloatTypeKind && targetKind == LLVMDoubleTypeKind) {

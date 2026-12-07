@@ -4,15 +4,15 @@
 
 @extern("SDL3") {
     dot SDL_Init(flags: int) -> int;
-    dot SDL_CreateWindow(title: char*, w: int, h: int, flags: int) -> char*;
+    dot SDL_CreateWindow(title: char*, w: int, h: int, flags: int) -> char~;
     dot SDL_Delay(ms: int) -> void;
-    dot SDL_DestroyWindow(window: char*) -> void;
+    dot SDL_DestroyWindow(window: char~) -> void;
     dot SDL_Quit() -> void;
 };
 
 dot main() -> int {
     if (SDL_Init(32) == 0) { return 1; }; // SDL3: returns true on success
-    var win: char* = SDL_CreateWindow("nlang + SDL3", 640, 480, 0);
+    var win: char~ = SDL_CreateWindow("nlang + SDL3", 640, 480, 0);
     if (win == 0) { SDL_Quit(); return 2; };
     SDL_Delay(800);
     SDL_DestroyWindow(win);

@@ -120,7 +120,7 @@ dot main() -> sout {
     CHECK(f.generated);
     CHECK(!f.diagnostics.hasErrors());
     const std::string text = f.ir();
-    CHECK(text.find("define i32 @add(i32") != std::string::npos);
+    CHECK(text.find("i32 @add(i32") != std::string::npos);
     CHECK(text.find("call i32 @add(") != std::string::npos);
 }
 

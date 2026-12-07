@@ -118,6 +118,8 @@ private:
 
     std::unordered_map<std::string, std::vector<FunctionInfo>> functions_;
     std::unordered_map<std::string, LLVMValueRef> globals_;
+    // `const var X = <literal>` folds to a constant instead of a global.
+    std::unordered_map<std::string, LLVMValueRef> constantValues_;
     std::unordered_map<std::string, Type> globalTypes_;
     std::unordered_map<const Decl*, LLVMValueRef> globalAllocas_;
 

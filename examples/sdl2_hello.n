@@ -4,16 +4,16 @@
 
 @extern("SDL2") {
     dot SDL_Init(flags: int) -> int;
-    dot SDL_CreateWindow(title: char*, x: int, y: int, w: int, h: int, flags: int) -> char*;
+    dot SDL_CreateWindow(title: char*, x: int, y: int, w: int, h: int, flags: int) -> char~;
     dot SDL_Delay(ms: int) -> void;
-    dot SDL_DestroyWindow(window: char*) -> void;
+    dot SDL_DestroyWindow(window: char~) -> void;
     dot SDL_Quit() -> void;
 };
 
 dot main() -> int {
     var ok: int = SDL_Init(32); // SDL_INIT_VIDEO
     if (ok != 0) { return 1; };
-    var win: char* = SDL_CreateWindow("nlang + SDL2", 100, 100, 640, 480, 4); // SHOWN
+    var win: char~ = SDL_CreateWindow("nlang + SDL2", 100, 100, 640, 480, 4); // SHOWN
     if (win == 0) { SDL_Quit(); return 2; };
     SDL_Delay(1200);
     SDL_DestroyWindow(win);
