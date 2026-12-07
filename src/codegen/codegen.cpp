@@ -865,7 +865,7 @@ void Codegen::emitGlobals() {
                         semantic = Type{TypeKind::String, name, nullptr};
                     }
                 } else if (item.type->kind == AstTypeKind::Pointer) {
-                    semantic = Type{TypeKind::String, "string", nullptr};
+                    semantic = pointerSemantic(item.type.get());
                 }
             }
 
@@ -1183,7 +1183,7 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
                        LLVMGetIntTypeWidth(type) == 8) {
                 semantic = Type{TypeKind::Char, "char", nullptr};
             } else if (kind == LLVMPointerTypeKind) {
-                semantic = Type{TypeKind::Pointer, "ptr", nullptr};
+                semantic = pointerSemantic(param.type.get());
             } else {
                 // Named class pointer/struct not inferred here; leave as int.
             }
@@ -1633,7 +1633,7 @@ bool Codegen::emitVarStmt(const Stmt& stmt) {
                     semantic = Type{TypeKind::String, name, nullptr};
                 }
             } else if (item.type->kind == AstTypeKind::Pointer) {
-                semantic = Type{TypeKind::String, "string", nullptr};
+                semantic = pointerSemantic(item.type.get());
             }
         } else if (init != nullptr) {
             const LLVMTypeKind kind = LLVMGetTypeKind(LLVMTypeOf(init));
@@ -2082,6 +2082,53 @@ bool Codegen::isTrivialImage() const {
     return definitions == 1;
 }
 
+Type Codegen::pointerSemantic(const TypeNode* type) const {
+    std::string element = "auto";
+    if (type && type->element && type->element->kind == AstTypeKind::Named &&
+        !type->element->name.empty()) {
+        element = type->element->name.back();
+    }
+    if (element == "char") {
+        return Type{TypeKind::String, "string", nullptr};
+    }
+    return Type{TypeKind::Pointer, element + "*", nullptr};
+}
+
+LLVMTypeRef Codegen::llvmTypeByName(const std::string& name) const {
+    if (name == "bool") return LLVMInt1TypeInContext(context_);
+    if (name == "float" || name == "f32") return LLVMFloatTypeInContext(context_);
+    if (name == "double" || name == "f64" || name == "number") return LLVMDoubleTypeInContext(context_);
+    if (name == "char" || name == "i8" || name == "u8" || name == "byte" || name == "sbyte") {
+        return LLVMInt8TypeInContext(context_);
+    }
+    for (const auto& decl : module_.decls) {
+        if (decl && (decl->kind == DeclKind::Class || decl->kind == DeclKind::Object ||
+                     decl->kind == DeclKind::Form) && decl->name == name) {
+            return llvmStructType(*decl);
+        }
+    }
+    const std::string suffix = "::" + name;
+    for (const auto& decl : module_.decls) {
+        if (decl && (decl->kind == DeclKind::Class || decl->kind == DeclKind::Object ||
+                     decl->kind == DeclKind::Form) &&
+            decl->name.size() > suffix.size() &&
+            decl->name.compare(decl->name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            return llvmStructType(*decl);
+        }
+    }
+    return LLVMIntTypeInContext(context_, static_cast<unsigned>(intBitsForName(name)));
+}
+
+LLVMTypeRef Codegen::elementTypeOf(const Type& type) const {
+    if (type.kind == TypeKind::Pointer && !type.name.empty() && type.name.back() == '*') {
+        const std::string element = type.name.substr(0, type.name.size() - 1);
+        if (!element.empty() && element != "auto") {
+            return llvmTypeByName(element);
+        }
+    }
+    return LLVMInt8TypeInContext(context_);
+}
+
 LLVMValueRef Codegen::emitAddressOf(const Expr& expr) {
     if (expr.kind == ExprKind::Name) {
         if (expr.path.empty()) return nullptr;
@@ -2299,9 +2346,9 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
                                          indices, 2, "elem");
         }
         LLVMValueRef pointer = LLVMBuildLoad2(builder_, storage, local->alloca, "ptr");
-        // Opaque pointers carry no element type; N string literals and `char*`
-        // index bytes, and other indexed pointers are handled as i8 here.
-        elementType = LLVMInt8TypeInContext(context_);
+        // Dynamic arrays index by element size; the element type travels in
+        // the semantic type name ("int*"), char*/string stays bytes.
+        elementType = elementTypeOf(local->type);
         return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
     }
 
@@ -2315,7 +2362,10 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
             return LLVMBuildInBoundsGEP2(builder_, storage, global, indices, 2, "elem");
         }
         LLVMValueRef pointer = LLVMBuildLoad2(builder_, storage, global, "ptr");
-        elementType = LLVMInt8TypeInContext(context_);
+        auto gt = globalTypes_.find(name);
+        elementType = gt != globalTypes_.end()
+                          ? elementTypeOf(gt->second)
+                          : LLVMInt8TypeInContext(context_);
         return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
     }
 

@@ -860,7 +860,8 @@ Type Analyzer::convertType(Scope* scope, const TypeNode* type) const {
         if (element.kind == TypeKind::Char) {
             return Type{TypeKind::String, "string", nullptr};
         }
-        return Type{TypeKind::Pointer, "pointer", nullptr};
+        // Keep the element name so indexing can scale by sizeof(T).
+        return Type{TypeKind::Pointer, element.name + "*", nullptr};
     }
     case AstTypeKind::Reference:
         return convertType(scope, type->element.get());

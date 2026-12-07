@@ -7,7 +7,11 @@
     dot GetCommandLineA() -> char*;
 };
 
-var data: int[10000000];
+@extern {
+    dot malloc(size: i64) -> char*;
+};
+
+var data: int*;
 var seed: int = 12345;
 
 dot nextRand() -> int {
@@ -57,6 +61,8 @@ dot argSize() -> int {
 
 dot main() -> int {
     var n: int = argSize();
+    data = malloc((n -> i64) * 4) -> int*;
+    if (data == null) { return 1; };
     var t0: i64 = time::now_us();
     var i: int = 0;
     while (i < n) {

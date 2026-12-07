@@ -86,6 +86,9 @@ private:
     LLVMValueRef emitCall(const Expr& expr);
     LLVMValueRef emitName(const Expr& expr);
     LLVMValueRef emitAddressOf(const Expr& expr);
+    Type pointerSemantic(const TypeNode* type) const;
+    LLVMTypeRef llvmTypeByName(const std::string& name) const;
+    LLVMTypeRef elementTypeOf(const Type& type) const;
     LLVMValueRef elementPointer(const Expr& expr, LLVMValueRef index,
                                 LLVMTypeRef& elementType);
 

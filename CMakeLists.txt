@@ -760,6 +760,14 @@ add_test(NAME e2e_pointer_tilde_wip
         -DEXPECTED=0
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 
+add_test(NAME e2e_dynamic_array_index_wip
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/dynamic_array_index_wip.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_dynamic_array_index_wip.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
 add_test(NAME e2e_void_empty_body
     COMMAND ${CMAKE_COMMAND}
         -DNLANG=$<TARGET_FILE:nlang>
