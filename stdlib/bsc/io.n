@@ -1,11 +1,7 @@
 ﻿// Basic N standard library: I/O (WIP).
-// Written in N on top of the C runtime (via @extern).
+// Output goes through the Win32 API so programs that only print stay CRT-free.
 namespace io {
     @extern {
-        dot _write(fd: int, buf: char*, count: int) -> int;
-        dot strlen(text: char*) -> int;
-        dot putchar(c: int) -> int;
-        dot puts(s: char*) -> int;
         dot getchar() -> int;
         dot _kbhit() -> int;
         dot _getch() -> int;
@@ -13,9 +9,39 @@ namespace io {
 
     @extern("kernel32") {
         dot GetStdHandle(nStdHandle: int) -> char*;
+        dot WriteFile(hFile: char*, buf: char*, n: int, written: int&, overlapped: char*) -> int;
         dot GetConsoleScreenBufferInfo(hConsoleOutput: char*, info: ScreenBufferInfo&) -> int;
         dot GetConsoleMode(hConsoleHandle: char*, mode: int&) -> int;
         dot SetConsoleMode(hConsoleHandle: char*, mode: int) -> int;
+    };
+
+    // Byte length of a NUL-terminated string.
+    dot strlen(text: char*) -> int {
+        var n: int = 0;
+        while (text[n] != '\0') { n = n + 1; };
+        return n;
+    };
+
+    // Writes to stdout (fd 1) or stderr (fd 2).
+    dot _write(fd: int, buf: char*, count: int) -> int {
+        var handle: char* = GetStdHandle(-11);
+        if (fd == 2) { handle = GetStdHandle(-12); };
+        var written: int = 0;
+        WriteFile(handle, buf, count, &written, null);
+        return written;
+    };
+
+    dot putchar(c: int) -> int {
+        var ch: char[1];
+        ch[0] = c -> char;
+        _write(1, &ch[0], 1);
+        return c;
+    };
+
+    dot puts(s: char*) -> int {
+        _write(1, s, strlen(s));
+        _write(1, "\n", 1);
+        return 0;
     };
 
     // Lets the classic conhost interpret ANSI cursor movement ("\x1b[H").

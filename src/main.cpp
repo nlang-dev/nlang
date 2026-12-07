@@ -241,7 +241,15 @@ int compileFile(const std::string& input, const CliOptions& cli) {
     // startup and link just kernel32 with a packed PE layout (hundreds of
     // bytes instead of ~100 KB). If any CRT symbol is referenced the probe
     // link fails and we fall back below.
-    if (cli.postprocess) {
+    // Third-party DLLs may rely on the CRT being initialized by the executable
+    // startup, so only programs that stay on Win32 libs are probe-linked.
+    bool thirdPartyLib = !cli.linkLibs.empty();
+    for (const std::string& lib : codegen.externLibraries()) {
+        if (lib != "kernel32" && lib != "user32") {
+            thirdPartyLib = true;
+        }
+    }
+    if (cli.postprocess && !thirdPartyLib) {
         const std::filesystem::path stubPath = tempDir / "nlang_dos_stub.bin";
         if (!std::filesystem::exists(stubPath, ec)) {
             unsigned char bytes[64] = {};
