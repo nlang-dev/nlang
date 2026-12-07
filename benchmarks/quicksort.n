@@ -75,9 +75,9 @@ dot main() -> int {
     io::out("N ");
     io::out(n);
     io::out(" gen=");
-    io::out((t1 - t0) / 1000 -> int);
+    io::out((t1 - t0) -> int);
     io::out(" sort=");
-    io::out((t2 - t1) / 1000 -> int);
+    io::out((t2 - t1) -> int);
     io::out(" sorted=");
     io::out(ok);
     io::out_char(10);

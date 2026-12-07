@@ -38,5 +38,5 @@ fn main() {
     let t2 = Instant::now();
     let ok = data.windows(2).all(|w| w[0] <= w[1]);
     println!("Rust {} gen={} sort={} sorted={}", n,
-             (t1 - t0).as_millis(), (t2 - t1).as_millis(), ok as i32);
+             (t1 - t0).as_micros(), (t2 - t1).as_micros(), ok as i32);
 }

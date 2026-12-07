@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
     int ok = 1;
     for (int i = 1; i < n; ++i) if (data[i - 1] > data[i]) ok = 0;
     auto ms = [](auto a, auto b) {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count();
+        return std::chrono::duration_cast<std::chrono::microseconds>(b - a).count();
     };
     std::printf("C++ %d gen=%lld sort=%lld sorted=%d\n", n,
                 (long long)ms(t0, t1), (long long)ms(t1, t2), ok);
