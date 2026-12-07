@@ -29,6 +29,7 @@ struct CliOptions {
     bool verbose = false;
     bool debugInfo = false;
     bool postprocess = true;
+    int optLevel = 0;
     std::string input;
     std::string output;
     std::string cc;
@@ -157,6 +158,7 @@ int compileFile(const std::string& input, const CliOptions& cli) {
     }
 
     nlang::Codegen codegen(module, analyzer.model(), sources, *id, diagnostics);
+    codegen.setOptimizationLevel(cli.optLevel);
     if (!codegen.generate() || diagnostics.hasErrors()) {
         diagnostics.printAll(stderr, sources);
         return 1;
@@ -496,6 +498,7 @@ int main(int argc, char** argv) {
                 cli.defines.push_back(v); continue;
             }
             if (std::strncmp(arg, "-O", 2) == 0) {
+                cli.optLevel = arg[2] != '\0' ? std::atoi(arg + 2) : 2;
                 continue;
             }
             if (isOption(arg, "-g")) {

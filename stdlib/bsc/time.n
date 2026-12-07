@@ -5,8 +5,31 @@ namespace time {
         dot Sleep(ms: int) -> void;
     };
 
+    @extern("kernel32") {
+        dot GetTickCount64() -> i64;
+        dot QueryPerformanceCounter(counter: i64&) -> int;
+        dot QueryPerformanceFrequency(freq: i64&) -> int;
+    };
+
     dot ticks() -> i64 {
         return clock();
+    };
+
+    // Wall-clock milliseconds since system start.
+    dot ms() -> i64 {
+        return GetTickCount64();
+    };
+
+    // High-resolution microseconds (benchmarks).
+    dot now_us() -> i64 {
+        var freq: i64 = 0;
+        var counter: i64 = 0;
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&counter);
+        if (freq <= 0) { return 0; };
+        // Divide first when possible to avoid i64 overflow of counter * 1e6.
+        if (freq >= 1000000) { return counter / (freq / 1000000); };
+        return (counter * 1000000) / freq;
     };
 
     dot sleep_ms(ms: int) -> void {

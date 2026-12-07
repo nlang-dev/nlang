@@ -2,6 +2,7 @@
 
 #include <llvm-c/Target.h>
 #include <llvm-c/TargetMachine.h>
+#include <llvm-c/Transforms/PassBuilder.h>
 
 #include <algorithm>
 #include <cctype>
@@ -2602,10 +2603,15 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
                 if (lt != rt) { lhs = coerce(lhs, i32); rhs = coerce(rhs, i32); }
             }
         } else {
-            const LLVMTypeRef i32 = LLVMInt32TypeInContext(context_);
+            // Widen to the larger integer type; forcing i32 truncated i64 math.
             if (lt != rt) {
-                lhs = coerce(lhs, i32);
-                rhs = coerce(rhs, i32);
+                const unsigned lw = LLVMGetTypeKind(lt) == LLVMIntegerTypeKind
+                                        ? LLVMGetIntTypeWidth(lt) : 0;
+                const unsigned rw = LLVMGetTypeKind(rt) == LLVMIntegerTypeKind
+                                        ? LLVMGetIntTypeWidth(rt) : 0;
+                const LLVMTypeRef wider = lw >= rw ? lt : rt;
+                lhs = coerce(lhs, wider);
+                rhs = coerce(rhs, wider);
             }
         }
     }
@@ -3403,6 +3409,11 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
     }
 
     auto it = functions_.find(name);
+    if (it == functions_.end() && callee->path.size() > 1) {
+        // Extern symbols keep their plain C name even inside a flattened
+        // namespace, so `time::QueryPerformanceCounter` maps to the extern.
+        it = functions_.find(callee->path.back());
+    }
     if (it == functions_.end() && callee->path.size() == 1 && currentOwnerDecl_ != nullptr) {
         // WIP: unqualified call inside class method -> Class__method
         auto mit = functions_.find(methodKey(currentOwnerDecl_->name, name));
@@ -3674,6 +3685,21 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
     if (machine == nullptr) {
         error = "cannot create the x86-64 target machine";
         return false;
+    }
+
+    if (optLevel_ > 0) {
+        LLVMPassBuilderOptionsRef passOptions = LLVMCreatePassBuilderOptions();
+        const char* pipeline = optLevel_ >= 2 ? "default<O2>" : "default<O1>";
+        LLVMErrorRef passError =
+            LLVMRunPasses(llvmModule_, pipeline, machine, passOptions);
+        LLVMDisposePassBuilderOptions(passOptions);
+        if (passError != nullptr) {
+            char* passMessage = LLVMGetErrorMessage(passError);
+            error = passMessage != nullptr ? passMessage : "optimization failed";
+            LLVMDisposeErrorMessage(passMessage);
+            LLVMDisposeTargetMachine(machine);
+            return false;
+        }
     }
 
     const bool failed =
