@@ -166,4 +166,5 @@
 - (TODO) Вариативные параметры (`..N`, pack) по README пока не реализованы; часть языковых возможностей ещё не перенесена в nlib.
 - (FIX) Пустое тело функции (`dot noop() -> void { };`) больше не пропускается: variant несёт `hasBody`, codegen генерирует определение с неявным `ret`. Раньше оставалась только `declare`, и вызов падал на линковке (`void_implicit_return`). e2e `void_empty_body`.
 - (FIX/EXP) PostProcess: COMDAT-функции (linkonce_odr) + dead-function elimination по use-list перед эмиссией; пустая программа теперь собирается в `main: xor eax, eax; ret` и весит 452 байта (заголовки PE 448). Const-литералы из `@def` сворачиваются на местах использования, не занимая образ. SDL-примеры используют `char~` (указатель) вместо `char*`.
+- (WIP) Уровни оптимизации: `-O1/-O2/-O3/-O4` реально выполняют LLVM `default<O1/O2/O3>`; `-O3+` дополнительно таргетит CPU хоста (`LLVMGetHostCPUName/Features`, аналог AOCC `-march=native`), `-O4` добавляет `loop-unroll-full` (с fallback на O3). Уровень codegen: None/Less/Default/Aggressive.
 

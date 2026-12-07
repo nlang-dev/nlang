@@ -3729,8 +3729,30 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
         return false;
     }
 
+    // -O3+ targets the host CPU (like AOCC's -march=native tuning); lower
+    // levels stay on the portable generic x86-64 baseline.
+    std::string cpu = "x86-64";
+    std::string features;
+    if (optLevel_ >= 3) {
+        char* hostCpu = LLVMGetHostCPUName();
+        if (hostCpu != nullptr) {
+            cpu = hostCpu;
+            LLVMDisposeMessage(hostCpu);
+        }
+        char* hostFeatures = LLVMGetHostCPUFeatures();
+        if (hostFeatures != nullptr) {
+            features = hostFeatures;
+            LLVMDisposeMessage(hostFeatures);
+        }
+    }
+
+    LLVMCodeGenOptLevel codegenLevel = LLVMCodeGenLevelDefault;
+    if (optLevel_ <= 0) codegenLevel = LLVMCodeGenLevelNone;
+    else if (optLevel_ == 1) codegenLevel = LLVMCodeGenLevelLess;
+    else if (optLevel_ >= 3) codegenLevel = LLVMCodeGenLevelAggressive;
+
     LLVMTargetMachineRef machine = LLVMCreateTargetMachine(
-        target, kTriple, "x86-64", "", LLVMCodeGenLevelDefault,
+        target, kTriple, cpu.c_str(), features.c_str(), codegenLevel,
         LLVMRelocDefault, LLVMCodeModelDefault);
     if (machine == nullptr) {
         error = "cannot create the x86-64 target machine";
@@ -3739,9 +3761,23 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
 
     if (optLevel_ > 0) {
         LLVMPassBuilderOptionsRef passOptions = LLVMCreatePassBuilderOptions();
-        const char* pipeline = optLevel_ >= 2 ? "default<O2>" : "default<O1>";
+        std::string pipeline = "default<O1>";
+        if (optLevel_ == 2) {
+            pipeline = "default<O2>";
+        } else if (optLevel_ == 3) {
+            pipeline = "default<O3>";
+        } else if (optLevel_ >= 4) {
+            // O4: O3 plus the aggressive loop unrolling AOCC-style builds use.
+            pipeline = "default<O3>,function(loop-unroll-full)";
+        }
         LLVMErrorRef passError =
-            LLVMRunPasses(llvmModule_, pipeline, machine, passOptions);
+            LLVMRunPasses(llvmModule_, pipeline.c_str(), machine, passOptions);
+        if (passError != nullptr && optLevel_ >= 4) {
+            // Unknown extra pass: keep plain O3 instead of failing the build.
+            LLVMDisposeErrorMessage(LLVMGetErrorMessage(passError));
+            pipeline = "default<O3>";
+            passError = LLVMRunPasses(llvmModule_, pipeline.c_str(), machine, passOptions);
+        }
         LLVMDisposePassBuilderOptions(passOptions);
         if (passError != nullptr) {
             char* passMessage = LLVMGetErrorMessage(passError);
