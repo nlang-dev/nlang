@@ -2072,6 +2072,157 @@ bool Codegen::implicitFieldPointer(const std::string& name, FieldInfo& out,
     return ptr != nullptr;
 }
 
+namespace {
+
+// One side of a range test on a shared operand.
+struct BoundCompare {
+    enum Kind { Lower, Upper }; // Lower: x <= bound ; Upper: x > bound
+    LLVMValueRef subject = nullptr;
+    Kind kind = Lower;
+    LLVMValueRef bound = nullptr;
+    bool boundIsConst = false;
+    long long boundConst = 0;
+};
+
+bool matchBound(LLVMValueRef inst, BoundCompare& out) {
+    if (inst == nullptr || LLVMGetInstructionOpcode(inst) != LLVMICmp) {
+        return false;
+    }
+    LLVMValueRef lhs = LLVMGetOperand(inst, 0);
+    LLVMValueRef rhs = LLVMGetOperand(inst, 1);
+    if (lhs == nullptr || rhs == nullptr) {
+        return false;
+    }
+    const bool rhsConst = LLVMIsAConstantInt(rhs) != nullptr;
+    const long long k = rhsConst
+                            ? static_cast<long long>(LLVMConstIntGetSExtValue(rhs))
+                            : 0;
+    switch (LLVMGetICmpPredicate(inst)) {
+    case LLVMIntSLE:
+        out = {lhs, BoundCompare::Lower, rhs, rhsConst, k};
+        return true;
+    case LLVMIntSLT:
+        if (!rhsConst) return false;
+        out = {lhs, BoundCompare::Lower, rhs, true, k - 1};
+        return true;
+    case LLVMIntSGT:
+        out = {lhs, BoundCompare::Upper, rhs, rhsConst, k};
+        return true;
+    case LLVMIntSGE:
+        if (!rhsConst) return false;
+        out = {lhs, BoundCompare::Upper, rhs, true, k - 1};
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+void Codegen::fuseRangeChecks() const {
+    for (LLVMValueRef fn = LLVMGetFirstFunction(llvmModule_); fn != nullptr;
+         fn = LLVMGetNextFunction(fn)) {
+        if (LLVMIsDeclaration(fn)) {
+            continue;
+        }
+        std::vector<LLVMValueRef> candidates;
+        for (LLVMBasicBlockRef bb = LLVMGetFirstBasicBlock(fn); bb != nullptr;
+             bb = LLVMGetNextBasicBlock(bb)) {
+            for (LLVMValueRef inst = LLVMGetFirstInstruction(bb); inst != nullptr;
+                 inst = LLVMGetNextInstruction(inst)) {
+                const LLVMOpcode opcode = LLVMGetInstructionOpcode(inst);
+                if (opcode == LLVMOr || opcode == LLVMAnd || opcode == LLVMSelect) {
+                    candidates.push_back(inst);
+                }
+            }
+        }
+        for (LLVMValueRef inst : candidates) {
+            bool isOr = false;
+            LLVMValueRef first = nullptr;
+            LLVMValueRef second = nullptr;
+            const LLVMOpcode opcode = LLVMGetInstructionOpcode(inst);
+            if (opcode == LLVMOr) {
+                isOr = true;
+                first = LLVMGetOperand(inst, 0);
+                second = LLVMGetOperand(inst, 1);
+            } else if (opcode == LLVMAnd) {
+                first = LLVMGetOperand(inst, 0);
+                second = LLVMGetOperand(inst, 1);
+            } else {
+                // select (x>K), (x<=V), false == and ; select (x<=K), true, (x>V) == or
+                LLVMValueRef cond = LLVMGetOperand(inst, 0);
+                LLVMValueRef trueValue = LLVMGetOperand(inst, 1);
+                LLVMValueRef falseValue = LLVMGetOperand(inst, 2);
+                if (falseValue != nullptr && LLVMIsAConstantInt(falseValue) &&
+                    LLVMConstIntGetZExtValue(falseValue) == 0) {
+                    first = cond;
+                    second = trueValue;
+                } else if (trueValue != nullptr && LLVMIsAConstantInt(trueValue) &&
+                           LLVMConstIntGetZExtValue(trueValue) == 1) {
+                    isOr = true;
+                    first = cond;
+                    second = falseValue;
+                } else {
+                    continue;
+                }
+            }
+            BoundCompare a;
+            BoundCompare b;
+            if (!matchBound(first, a) || !matchBound(second, b)) {
+                continue;
+            }
+            if (a.subject != b.subject || a.kind == b.kind) {
+                continue;
+            }
+            const BoundCompare& lower = a.kind == BoundCompare::Lower ? a : b;
+            const BoundCompare& upper = a.kind == BoundCompare::Lower ? b : a;
+
+            long long baseConst = 0;
+            if (isOr) {
+                // x <= K || x > V  ->  (unsigned)(x-(K+1)) >= V-K
+                if (!lower.boundIsConst) {
+                    continue;
+                }
+                baseConst = lower.boundConst + 1;
+            } else {
+                // x > K && x <= V  ->  (unsigned)(x-(K+1)) <= V-(K+1)
+                if (!upper.boundIsConst) {
+                    continue;
+                }
+                baseConst = upper.boundConst + 1;
+            }
+
+            LLVMTypeRef type = LLVMTypeOf(lower.subject);
+            LLVMValueRef limit = nullptr;
+            if (lower.boundIsConst) {
+                const long long v = lower.boundConst;
+                const long long lim = isOr ? v - (baseConst - 1) : v - baseConst;
+                if (lim < 0) {
+                    continue;
+                }
+                limit = LLVMConstInt(type, static_cast<unsigned long long>(lim), 1);
+            } else {
+                LLVMPositionBuilderBefore(builder_, inst);
+                limit = LLVMBuildSub(
+                    builder_, lower.bound,
+                    LLVMConstInt(type, static_cast<unsigned long long>(baseConst), 1),
+                    "range.limit");
+            }
+
+            LLVMPositionBuilderBefore(builder_, inst);
+            LLVMValueRef shifted = LLVMBuildSub(
+                builder_, lower.subject,
+                LLVMConstInt(type, static_cast<unsigned long long>(baseConst), 1),
+                "range.sub");
+            LLVMValueRef fused = LLVMBuildICmp(
+                builder_, isOr ? LLVMIntUGE : LLVMIntULE, shifted, limit,
+                "range.cmp");
+            LLVMReplaceAllUsesWith(inst, fused);
+            LLVMInstructionEraseFromParent(inst);
+        }
+    }
+}
+
 bool Codegen::isTrivialImage() const {
     for (LLVMValueRef global = LLVMGetFirstGlobal(llvmModule_); global != nullptr;
          global = LLVMGetNextGlobal(global)) {
@@ -3817,6 +3968,10 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
             LLVMDisposeErrorMessage(passMessage);
             LLVMDisposeTargetMachine(machine);
             return false;
+        }
+        if (optLevel_ >= 3) {
+            // Own condition pass on top of the stock pipeline.
+            fuseRangeChecks();
         }
     }
 

@@ -41,6 +41,9 @@ public:
 
     void setOptimizationLevel(int level) { optLevel_ = level; }
 
+    // Own condition optimization: `x <= K || x > M` becomes one unsigned compare.
+    void fuseRangeChecks() const;
+
     bool emitIR(const std::string& path, std::string& error) const;
     bool emitObject(const std::string& path, std::string& error) const;
 
