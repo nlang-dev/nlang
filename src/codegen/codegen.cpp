@@ -2021,6 +2021,28 @@ bool Codegen::implicitFieldPointer(const std::string& name, FieldInfo& out,
     return ptr != nullptr;
 }
 
+bool Codegen::isTrivialImage() const {
+    for (LLVMValueRef global = LLVMGetFirstGlobal(llvmModule_); global != nullptr;
+         global = LLVMGetNextGlobal(global)) {
+        return false; // any global (data, string literals) means real relocations
+    }
+    unsigned definitions = 0;
+    for (LLVMValueRef fn = LLVMGetFirstFunction(llvmModule_); fn != nullptr;
+         fn = LLVMGetNextFunction(fn)) {
+        if (LLVMIsDeclaration(fn)) {
+            continue;
+        }
+        if (++definitions > 1) {
+            return false;
+        }
+        const char* name = LLVMGetValueName(fn);
+        if (name == nullptr || std::string(name) != "main") {
+            return false;
+        }
+    }
+    return definitions == 1;
+}
+
 LLVMValueRef Codegen::emitAddressOf(const Expr& expr) {
     if (expr.kind == ExprKind::Name) {
         if (expr.path.empty()) return nullptr;

@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -237,11 +238,30 @@ int compileFile(const std::string& input, const CliOptions& cli) {
 
     int linkResult = -1;
     // PostProcess: when the program only needs the Win32 API, skip the CRT
-    // startup and link just kernel32 (a few KB instead of ~100 KB). If any
-    // CRT symbol is referenced the probe link fails and we fall back below.
+    // startup and link just kernel32 with a packed PE layout (hundreds of
+    // bytes instead of ~100 KB). If any CRT symbol is referenced the probe
+    // link fails and we fall back below.
     if (cli.postprocess) {
-        const std::string probe = common +
-            " -Wl,/ENTRY:main -Wl,/NODEFAULTLIB -lkernel32 >nul 2>&1";
+        const std::filesystem::path stubPath = tempDir / "nlang_dos_stub.bin";
+        if (!std::filesystem::exists(stubPath, ec)) {
+            unsigned char bytes[64] = {};
+            bytes[0] = 'M';
+            bytes[1] = 'Z';
+            bytes[0x3C] = 0x40; // e_lfanew: PE header right after the stub
+            std::ofstream stub(stubPath, std::ios::binary);
+            stub.write(reinterpret_cast<const char*>(bytes), sizeof(bytes));
+        }
+        std::string probe = common +
+            " -Wl,/ENTRY:main -Wl,/NODEFAULTLIB"
+            " -Wl,/OPT:REF -Wl,/OPT:ICF"
+            " -Wl,/MERGE:.rdata=.text -Wl,/MERGE:.pdata=.text"
+            " -Wl,/STUB:" + stubPath.string();
+        // Sub-page alignment only for a bare `main`: it is what gets an empty
+        // program below 1 KB, but it is not safe once data relocations exist.
+        if (codegen.isTrivialImage()) {
+            probe += " -Wl,/ALIGN:4 -Wl,/FILEALIGN:4 -Wl,/FIXED";
+        }
+        probe += " -lkernel32 >nul 2>&1";
         if (cli.verbose) {
             std::fprintf(stderr, "[nlang] link probe: %s\n", probe.c_str());
         }

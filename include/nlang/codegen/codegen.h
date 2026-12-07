@@ -36,6 +36,9 @@ public:
     LLVMModuleRef module() const { return llvmModule_; }
     const std::vector<std::string>& externLibraries() const { return externLibraries_; }
 
+    // True when the image is just `main` with no globals (safe to pack tightly).
+    bool isTrivialImage() const;
+
     bool emitIR(const std::string& path, std::string& error) const;
     bool emitObject(const std::string& path, std::string& error) const;
 
