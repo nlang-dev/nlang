@@ -3944,14 +3944,13 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
 
     if (optLevel_ > 0) {
         LLVMPassBuilderOptionsRef passOptions = LLVMCreatePassBuilderOptions();
-        std::string pipeline = "default<O1>";
-        if (optLevel_ == 2) {
-            pipeline = "default<O2>";
-        } else if (optLevel_ == 3) {
-            pipeline = "default<O3>";
-        } else if (optLevel_ >= 4) {
+        // LLVM's default<On> pipelines are cumulative (O3 runs the O2 pass set
+        // and more), so a higher level never loses the lower level's passes.
+        const int level = std::min(optLevel_, 3);
+        std::string pipeline = "default<O" + std::to_string(level) + ">";
+        if (optLevel_ >= 4) {
             // O4: O3 plus the aggressive loop unrolling AOCC-style builds use.
-            pipeline = "default<O3>,function(loop-unroll-full)";
+            pipeline += ",function(loop-unroll-full)";
         }
         LLVMErrorRef passError =
             LLVMRunPasses(llvmModule_, pipeline.c_str(), machine, passOptions);
