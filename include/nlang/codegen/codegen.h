@@ -39,6 +39,8 @@ public:
     // True when the image is just `main` with no globals (safe to pack tightly).
     bool isTrivialImage() const;
 
+    void setOptimizationLevel(int level) { optLevel_ = level; }
+
     bool emitIR(const std::string& path, std::string& error) const;
     bool emitObject(const std::string& path, std::string& error) const;
 
@@ -144,6 +146,7 @@ private:
     bool memberPointer(const Expr& memberExpr, FieldInfo& out, LLVMValueRef& ptr);
     bool implicitFieldPointer(const std::string& name, FieldInfo& out, LLVMValueRef& ptr);
 
+    int optLevel_ = 0;
     mutable std::unordered_map<const Decl*, LLVMTypeRef> structTypes_;
 
     LLVMValueRef currentFunction_ = nullptr;
