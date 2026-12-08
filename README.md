@@ -340,45 +340,6 @@ local namespace MyNS2 {
 |          `local`           |Локально в одном файле, неймспейс не пойдет дальше файла.|
 |         `{ ... }`          |Тело неймспейса.                                         |
 
-> [!WARNING]
-> IN DEVELOPMENT
-
-
-
-<!--- Пример CLI (все что с "///" - комментарии пояснения, не входящие в вывод): 
-~$ nlang
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
---++==::+-
-Input File: None
-Output File: None
-Error [XX:XX:XXXX]: Where is no input file. /// XX:XX:XXXX - Первые XX - Этап обработки кода, XX - Раздел ошибки, XXXX - сама ошибка
-
-Cannot to compile.
-~$ nlang examples/hello.n
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
---++==::+-
-Input File: examples/hello.n
-Output File: hello.exe
-
-Compiled successfully.
-
-~$ ./hello.exe
-Hello, World!
-
-~$ nlang examples/err_margs.n -o error.exe
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
---++==::+-
-Input File: examples/err_margs.n
-Output File: error.exe
-
-Error [3:01:01]: Amount of arguments bigger, than limit (257 vs. 256). Here:
-  - |
-  1 | dot setlist(mylist: auto*, el[n]: auto ..256) -> mylist: auto* { // Error [3:01:01]: Amount of arguments bigger, than limit. (257 vs. 256) // (4 - forward check, 01 - functions, 01 - argument max error)
-  ^ |                            ^~~~~~~~~~~~~~~~^
-  2 |    mylist = el;
-
-Cannot to compile. ---!>
-
 ## Контракты
 
 Функция может объявлять контракт - условие, которое проверяется на входе:
@@ -413,3 +374,40 @@ $command.field = значение вызов(...);
 - `$std(n)` - зарезервировано на будущее: выбор версии стандарта для конкретного вызова (пока без семантики).
 - `$command.name = value` - подменить аргумент, передаваемый параметру `name` при вызове.
 - `$fallback()` перед `?->` - задать функцию, которая вызывается, если значение нельзя представить в целевом типе (приоритетнее `@def CAST_FALLBACK`).
+
+> [!WARNING]
+> IN DEVELOPMENT
+
+<!--- Пример CLI (все что с "///" - комментарии пояснения, не входящие в вывод): 
+~$ nlang
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+--++==::+-
+Input File: None
+Output File: None
+Error [XX:XX:XXXX]: Where is no input file. /// XX:XX:XXXX - Первые XX - Этап обработки кода, XX - Раздел ошибки, XXXX - сама ошибка
+
+Cannot to compile.
+~$ nlang examples/hello.n
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+--++==::+-
+Input File: examples/hello.n
+Output File: hello.exe
+
+Compiled successfully.
+
+~$ ./hello.exe
+Hello, World!
+
+~$ nlang examples/err_margs.n -o error.exe
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+--++==::+-
+Input File: examples/err_margs.n
+Output File: error.exe
+
+Error [3:01:01]: Amount of arguments bigger, than limit (257 vs. 256). Here:
+  - |
+  1 | dot setlist(mylist: auto*, el[n]: auto ..256) -> mylist: auto* { // Error [3:01:01]: Amount of arguments bigger, than limit. (257 vs. 256) // (4 - forward check, 01 - functions, 01 - argument max error)
+  ^ |                            ^~~~~~~~~~~~~~~~^
+  2 |    mylist = el;
+
+Cannot to compile. ---!>
