@@ -94,7 +94,8 @@ add_library(nlang_core STATIC
     src/ast/ast.cpp
     src/parser/parser.cpp
     src/sema/sema.cpp
-    src/loader/loader.cpp)
+    src/loader/loader.cpp
+    src/mir/mir.cpp)
 
 target_include_directories(nlang_core PUBLIC include)
 
@@ -176,11 +177,18 @@ if(MSVC)
     target_compile_options(nlang_codegen_tests PRIVATE /W4 /utf-8)
 endif()
 
+add_executable(nlang_mir_tests tests/unit/mir_test.cpp)
+target_link_libraries(nlang_mir_tests PRIVATE nlang_core)
+if(MSVC)
+    target_compile_options(nlang_mir_tests PRIVATE /W4 /utf-8)
+endif()
+
 add_test(NAME llvm_selftest COMMAND nlang --llvm-selftest)
 add_test(NAME lexer COMMAND nlang_lexer_tests)
 add_test(NAME parser COMMAND nlang_parser_tests)
 add_test(NAME sema COMMAND nlang_sema_tests)
 add_test(NAME codegen COMMAND nlang_codegen_tests)
+add_test(NAME mir COMMAND nlang_mir_tests)
 
 add_test(NAME check_hello
     COMMAND nlang --check "${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.n")

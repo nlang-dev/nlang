@@ -5,6 +5,7 @@
 #include "nlang/lexer/lexer.h"
 #include "nlang/llvm/selftest.h"
 #include "nlang/loader/loader.h"
+#include "nlang/mir/mir.h"
 #include "nlang/parser/parser.h"
 #include "nlang/sema/sema.h"
 #include "nlang/version.h"
@@ -156,6 +157,8 @@ int compileFile(const std::string& input, const CliOptions& cli) {
         diagnostics.printAll(stderr, sources);
         return 1;
     }
+
+    nlang::optimizeModule(module);
 
     nlang::Codegen codegen(module, analyzer.model(), sources, *id, diagnostics);
     codegen.setOptimizationLevel(cli.optLevel);

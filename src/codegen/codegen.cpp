@@ -74,16 +74,21 @@ long long parseIntLiteral(std::string_view raw) {
 
     int base = 10;
     std::size_t start = 0;
-    if (text.size() > 2 && text[0] == '0') {
-        if (text[1] == 'x' || text[1] == 'X') {
+    bool negative = false;
+    if (!text.empty() && (text[0] == '-' || text[0] == '+')) {
+        negative = text[0] == '-';
+        start = 1;
+    }
+    if (text.size() > start + 2 && text[start] == '0') {
+        if (text[start + 1] == 'x' || text[start + 1] == 'X') {
             base = 16;
-            start = 2;
-        } else if (text[1] == 'b' || text[1] == 'B') {
+            start += 2;
+        } else if (text[start + 1] == 'b' || text[start + 1] == 'B') {
             base = 2;
-            start = 2;
-        } else if (text[1] == 'o' || text[1] == 'O') {
+            start += 2;
+        } else if (text[start + 1] == 'o' || text[start + 1] == 'O') {
             base = 8;
-            start = 2;
+            start += 2;
         }
     }
 
@@ -102,7 +107,7 @@ long long parseIntLiteral(std::string_view raw) {
         }
         value = value * base + digit;
     }
-    return value;
+    return negative ? -value : value;
 }
 
 double parseFloatLiteral(std::string_view raw) {
