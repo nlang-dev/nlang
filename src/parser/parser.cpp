@@ -227,7 +227,6 @@ DeclPtr Parser::parseDecl() {
         for (auto& decorator : decorators) {
             decl->decorators.push_back(std::move(decorator));
         }
-        applyStdDecorator(*decl);
         if (decl->span.length == 0) {
             decl->span = spanOf(begin);
         }
@@ -1051,8 +1050,7 @@ StmtPtr Parser::parseStatement() {
                 for (auto& decorator : decorators) {
                     decl->decorators.push_back(std::move(decorator));
                 }
-                applyStdDecorator(*decl);
-            }
+                    }
             auto stmt = std::make_unique<Stmt>();
             stmt->span = spanOf(begin);
             if (decl && (decl->kind == DeclKind::Var || decl->kind == DeclKind::VarBlock)) {
@@ -1407,48 +1405,6 @@ std::string Parser::binaryOperator(TokenKind kind) const {
     case TokenKind::Slash: return "/";
     case TokenKind::Percent: return "%";
     default: return "?";
-    }
-}
-
-void Parser::applyStdDecorator(Decl& decl) {
-    int version = 0;
-    for (const auto& decorator : decl.decorators) {
-        if (decorator.name != "std" || decorator.args.empty() || !decorator.args.front()) {
-            continue;
-        }
-        const Expr& arg = *decorator.args.front();
-        if (arg.kind == ExprKind::IntLiteral) {
-            char* end = nullptr;
-            const long parsed = std::strtol(arg.text.c_str(), &end, 0);
-            if (end != arg.text.c_str()) {
-                version = static_cast<int>(parsed);
-            }
-        }
-    }
-    if (version <= 0) {
-        return;
-    }
-    for (auto& item : decl.vars) {
-        if (!item.type || item.type->kind != AstTypeKind::Bracket) {
-            continue;
-        }
-        TypeNode& marker = *item.type;
-        if (version >= 2) {
-            // Standard 2: `[T]` is an array of one element.
-            auto array = std::make_unique<TypeNode>();
-            array->kind = AstTypeKind::Array;
-            array->span = marker.span;
-            array->element = std::move(marker.element);
-            auto size = std::make_unique<Expr>();
-            size->kind = ExprKind::IntLiteral;
-            size->text = "1";
-            size->span = marker.span;
-            array->size = std::move(size);
-            item.type = std::move(array);
-        } else {
-            // Standard 1: keep the fixed-type marker, but stop warning about it.
-            marker.explicitStd = true;
-        }
     }
 }
 

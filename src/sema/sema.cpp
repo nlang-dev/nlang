@@ -873,11 +873,9 @@ Type Analyzer::convertType(Scope* scope, const TypeNode* type) const {
     case AstTypeKind::Bracket: {
         // `[T]` is a fixed-type marker in N (e.g. `x: [int] = 1;` fixes int).
         // WIP: unwrap to underlying builtin scalar type; full fixed-semantics/warnings TBD.
-        if (!type->explicitStd) {
-            diagnostics_.warn(Stage::Sema, 3, 0,
-                              "syntax '[T]' is a fixed-type marker and may be removed in future; prefer explicit fixed type",
-                              type->span);
-        }
+        diagnostics_.warn(Stage::Sema, 3, 0,
+                          "syntax '[T]' is a fixed-type marker and may be removed in future; prefer explicit fixed type",
+                          type->span);
         if (type->element && type->element->kind == AstTypeKind::Named && !type->element->name.empty()) {
             const std::string name = type->element->name.back();
             Type builtin;
