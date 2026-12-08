@@ -3789,20 +3789,7 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                     return LLVMConstInt(LLVMInt32TypeInContext(context_), n, 0);
                 }
             }
-            // Fallback (WIP): for string/char* values call strlen when available.
-            LLVMValueRef v = emitExpr(arg);
-            LLVMTypeRef vt = LLVMTypeOf(v);
-            if (LLVMGetTypeKind(vt) == LLVMPointerTypeKind) {
-                auto it = functions_.find("strlen");
-                if (it != functions_.end() && !it->second.empty()) {
-                    const FunctionInfo* fn = &it->second.front();
-                    LLVMValueRef argV = coerce(v, LLVMPointerType(LLVMInt8TypeInContext(context_), 0));
-                    LLVMValueRef call = LLVMBuildCall2(builder_, fn->type, fn->value, &argV, 1, "len");
-                    LLVMTypeRef rt = LLVMGetReturnType(fn->type);
-                    if (LLVMGetTypeKind(rt) != LLVMVoidTypeKind) return coerce(call, LLVMInt32TypeInContext(context_));
-                }
-            }
-            return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
+            // Dynamic-array/string length is an nlib function (`len(char*)`).
         }
     }
 

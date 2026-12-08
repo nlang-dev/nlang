@@ -1,0 +1,13 @@
+// Length of a NUL-terminated dynamic array (nlib).
+
+dot length(text: char*) -> int {
+    var n: int = 0;
+    while (text[n] != '\0') {
+        n = n + 1;
+    };
+    return n;
+};
+
+dot len(text: char*) -> int {
+    return length(text);
+};
