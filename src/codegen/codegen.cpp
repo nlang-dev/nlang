@@ -1229,20 +1229,28 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
         };
 
         // A literal contract is decided at compile time: only the reachable
-        // path is emitted (the `$Full()` decorator is for forcing all of them).
+        // path is emitted. `$Full()` forces every path to be compiled.
+        bool forceFull = false;
+        for (const auto& decorator : decl.decorators) {
+            if (decorator.name == "Full") {
+                forceFull = true;
+            }
+        }
         const Expr& contract = *variant.contractCond;
         bool known = false;
         bool truth = false;
-        if (contract.kind == ExprKind::IntLiteral) {
-            known = true;
-            truth = parseIntLiteral(contract.text) != 0;
-        } else if (contract.kind == ExprKind::BoolLiteral) {
-            known = true;
-            truth = contract.text == "true";
-        } else if (contract.kind == ExprKind::Unary && contract.text == "!" && contract.lhs &&
-                   contract.lhs->kind == ExprKind::IntLiteral) {
-            known = true;
-            truth = parseIntLiteral(contract.lhs->text) == 0;
+        if (!forceFull) {
+            if (contract.kind == ExprKind::IntLiteral) {
+                known = true;
+                truth = parseIntLiteral(contract.text) != 0;
+            } else if (contract.kind == ExprKind::BoolLiteral) {
+                known = true;
+                truth = contract.text == "true";
+            } else if (contract.kind == ExprKind::Unary && contract.text == "!" &&
+                       contract.lhs && contract.lhs->kind == ExprKind::IntLiteral) {
+                known = true;
+                truth = parseIntLiteral(contract.lhs->text) == 0;
+            }
         }
 
         if (known && truth) {

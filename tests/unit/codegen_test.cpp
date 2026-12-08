@@ -151,6 +151,38 @@ dot main() -> sout {
     CHECK(text.find("declare void @_exit(i32)") != std::string::npos);
 }
 
+void testContractStatic() {
+    Fixture f(R"(dot g(x: int) -> int #? (0) {
+    return x * 33 + 7;
+} # {
+    return 0 - 2;
+};
+dot main() -> int {
+    return g(1);
+};
+)");
+    CHECK(f.generated);
+    const std::string text = f.ir();
+    // Contract is statically false: the guarded body is not compiled.
+    CHECK(text.find("mul") == std::string::npos);
+}
+
+void testContractFullDecorator() {
+    Fixture f(R"($Full() dot g(x: int) -> int #? (0) {
+    return x * 33 + 7;
+} # {
+    return 0 - 2;
+};
+dot main() -> int {
+    return g(1);
+};
+)");
+    CHECK(f.generated);
+    const std::string text = f.ir();
+    // $Full() keeps both contract paths in the image.
+    CHECK(text.find("mul") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -159,6 +191,8 @@ int main() {
     testFunctionCall();
     testUnknownCall();
     testExternDeclaration();
+    testContractStatic();
+    testContractFullDecorator();
 
     if (g_failures == 0) {
         std::printf("All codegen tests passed\n");

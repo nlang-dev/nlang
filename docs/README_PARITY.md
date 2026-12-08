@@ -177,4 +177,5 @@
 - (FIX/WIP, 0.0.3.0) nlib - обычная библиотека: `@del("n/types.n")` реально удаляет предзагруженные объявления (origin у `@def`-переменных теперь сохраняется). e2e `nlib_del`.
 - (FIX/WIP, 0.0.3.0) `err` перенесён из codegen в nlib (`stdlib/n/error.n`, externs `fputs`/`_itoa_s`/`__acrt_iob_func`); встроенная обработка удалена. Fallback у `?->` выбирает перегрузку по виду значения (int vs char*). e2e `safe_cast_fallback_wip`.
 - (WIP, 0.0.3.0) Контракты с литеральным условием разрешаются на этапе компиляции: `#? (1)` - только тело, `#? (0)` - только default-контракт. e2e `contract_static`.
+- (WIP, 0.0.3.0) `$Full()` теперь имеет смысл: он отключает compile-time отсечение контракта, и в образ попадают все ветки (тело и default). Юнит-тесты codegen `testContractStatic`/`testContractFullDecorator`.
 
