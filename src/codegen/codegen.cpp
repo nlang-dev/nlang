@@ -3681,21 +3681,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
             }
             return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
         }
-        if (builtin == "kill" && !expr.args.empty()) {
-            // WIP: evaluate args; if a pointer arg and `free` is declared, call free.
-            auto freeIt = functions_.find("free");
-            for (const auto& a : expr.args) {
-                if (!a) continue;
-                LLVMValueRef v = emitExpr(*a);
-                if (freeIt != functions_.end() && !freeIt->second.empty() &&
-                    LLVMGetTypeKind(LLVMTypeOf(v)) == LLVMPointerTypeKind) {
-                    const FunctionInfo* fn = &freeIt->second.front();
-                    LLVMValueRef argV = coerce(v, LLVMPointerType(LLVMInt8TypeInContext(context_), 0));
-                    LLVMBuildCall2(builder_, fn->type, fn->value, &argV, 1, "");
-                }
-            }
-            return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-        }
     }
 
     std::string name = callee->path.front();

@@ -1,0 +1,13 @@
+// Memory helpers (nlib).
+@extern {
+    dot free(ptr: char*) -> void;
+};
+
+dot kill(ptr: char*) -> int {
+    free(ptr);
+    return 0;
+};
+
+dot kill(value: int) -> int {
+    return 0;
+};
