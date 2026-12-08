@@ -1,0 +1,4 @@
+﻿@del("n/types.n");
+dot main() -> int {
+    return TYPE_INT_BITS;
+};

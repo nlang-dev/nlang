@@ -808,6 +808,22 @@ add_test(NAME e2e_decl_decorator_wip
         -DEXPECTED=42
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 
+add_test(NAME e2e_contract_static
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/contract_static.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_contract_static.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
+add_test(NAME e2e_nlib_del
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/nlib_del.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_nlib_del.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
 add_test(NAME e2e_later_body_struct_copy_wip
     COMMAND ${CMAKE_COMMAND}
         -DNLANG=$<TARGET_FILE:nlang>

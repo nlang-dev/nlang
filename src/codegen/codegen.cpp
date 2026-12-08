@@ -1196,21 +1196,16 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
 
     // Contract: `#? (cond)` guards the body; on failure the default body
     // (`# { ... }`) runs, or the function returns zero.
+    bool contractStaticallyFailed = false;
     if (variant.contractCond) {
-        LLVMValueRef cond = toBool(emitExpr(*variant.contractCond));
-        LLVMBasicBlockRef bodyBlock = LLVMAppendBasicBlockInContext(
-            context_, currentFunction_, "contract.ok");
-        LLVMBasicBlockRef failBlock = LLVMAppendBasicBlockInContext(
-            context_, currentFunction_, "contract.fail");
-        LLVMBuildCondBr(builder_, cond, bodyBlock, failBlock);
-
-        LLVMPositionBuilderAtEnd(builder_, failBlock);
-        if (!variant.defaultBody.empty()) {
-            emitBlock(variant.defaultBody);
-            if (!terminated()) {
-                LLVMBuildRet(builder_, LLVMConstNull(currentReturnType_));
+        auto emitFailure = [&]() {
+            if (!variant.defaultBody.empty()) {
+                emitBlock(variant.defaultBody);
+                if (!terminated()) {
+                    LLVMBuildRet(builder_, LLVMConstNull(currentReturnType_));
+                }
+                return;
             }
-        } else {
             LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
             LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
             LLVMTypeRef iobParams[] = {i32t};
@@ -1231,12 +1226,48 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
             } else {
                 LLVMBuildRet(builder_, LLVMConstNull(currentReturnType_));
             }
+        };
+
+        // A literal contract is decided at compile time: only the reachable
+        // path is emitted (the `$Full()` decorator is for forcing all of them).
+        const Expr& contract = *variant.contractCond;
+        bool known = false;
+        bool truth = false;
+        if (contract.kind == ExprKind::IntLiteral) {
+            known = true;
+            truth = parseIntLiteral(contract.text) != 0;
+        } else if (contract.kind == ExprKind::BoolLiteral) {
+            known = true;
+            truth = contract.text == "true";
+        } else if (contract.kind == ExprKind::Unary && contract.text == "!" && contract.lhs &&
+                   contract.lhs->kind == ExprKind::IntLiteral) {
+            known = true;
+            truth = parseIntLiteral(contract.lhs->text) == 0;
         }
 
-        LLVMPositionBuilderAtEnd(builder_, bodyBlock);
+        if (known && truth) {
+            // Guard always holds: no runtime check needed.
+        } else if (known) {
+            emitFailure();
+            contractStaticallyFailed = true;
+        } else {
+            LLVMValueRef cond = toBool(emitExpr(contract));
+            LLVMBasicBlockRef bodyBlock = LLVMAppendBasicBlockInContext(
+                context_, currentFunction_, "contract.ok");
+            LLVMBasicBlockRef failBlock = LLVMAppendBasicBlockInContext(
+                context_, currentFunction_, "contract.fail");
+            LLVMBuildCondBr(builder_, cond, bodyBlock, failBlock);
+
+            LLVMPositionBuilderAtEnd(builder_, failBlock);
+            emitFailure();
+
+            LLVMPositionBuilderAtEnd(builder_, bodyBlock);
+        }
     }
 
-    emitBlock(variant.body);
+    if (!contractStaticallyFailed) {
+        emitBlock(variant.body);
+    }
 
     if (!terminated()) {
         for (const auto& ss : currentSaveStores_) {
@@ -2732,13 +2763,26 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
             }
             auto it = functions_.find(fallbackName);
             if (it != functions_.end() && !it->second.empty()) {
-                const FunctionInfo& fn = it->second.front();
-                if (fn.paramCount == 1) {
+                // Pick the overload whose parameter kind matches the value
+                // (err has both char* and int forms).
+                const FunctionInfo* chosen = nullptr;
+                for (const auto& candidate : it->second) {
+                    if (candidate.paramCount != 1) continue;
                     LLVMTypeRef paramTy = nullptr;
-                    LLVMGetParamTypes(fn.type, &paramTy);
+                    LLVMGetParamTypes(candidate.type, &paramTy);
+                    const bool valueIsPtr =
+                        LLVMGetTypeKind(LLVMTypeOf(lhs)) == LLVMPointerTypeKind;
+                    const bool paramIsPtr =
+                        paramTy != nullptr && LLVMGetTypeKind(paramTy) == LLVMPointerTypeKind;
+                    if (valueIsPtr == paramIsPtr) { chosen = &candidate; break; }
+                    if (chosen == nullptr) chosen = &candidate;
+                }
+                if (chosen != nullptr) {
+                    LLVMTypeRef paramTy = nullptr;
+                    LLVMGetParamTypes(chosen->type, &paramTy);
                     LLVMValueRef arg = coerce(lhs, paramTy);
                     LLVMValueRef call =
-                        LLVMBuildCall2(builder_, fn.type, fn.value, &arg, 1, "castfb");
+                        LLVMBuildCall2(builder_, chosen->type, chosen->value, &arg, 1, "castfb");
                     return coerce(call, targetType);
                 }
             }
@@ -3643,49 +3687,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                 }
             }
             return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-        }
-        if (builtin == "err") {
-            LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
-            LLVMTypeRef i64t = LLVMInt64TypeInContext(context_);
-            LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
-            LLVMValueRef stderrFile = nullptr;
-            LLVMValueRef fputsFn = nullptr;
-            LLVMTypeRef fputsTy = nullptr;
-            {
-                LLVMTypeRef iobParams[] = {i32t};
-                LLVMTypeRef iobTy = LLVMFunctionType(i8p, iobParams, 1, 0);
-                LLVMValueRef iobFn = LLVMGetNamedFunction(llvmModule_, "__acrt_iob_func");
-                if (!iobFn) iobFn = LLVMAddFunction(llvmModule_, "__acrt_iob_func", iobTy);
-                LLVMValueRef two = LLVMConstInt(i32t, 2, 0);
-                stderrFile = LLVMBuildCall2(builder_, iobTy, iobFn, &two, 1, "stderr");
-                LLVMTypeRef params[] = {i8p, i8p};
-                fputsTy = LLVMFunctionType(i32t, params, 2, 0);
-                fputsFn = LLVMGetNamedFunction(llvmModule_, "fputs");
-                if (!fputsFn) fputsFn = LLVMAddFunction(llvmModule_, "fputs", fputsTy);
-            }
-            for (const auto& a : expr.args) {
-                if (!a) continue;
-                LLVMValueRef v = emitExpr(*a);
-                if (LLVMGetTypeKind(LLVMTypeOf(v)) == LLVMPointerTypeKind) {
-                    LLVMValueRef callArgs[] = {v, stderrFile};
-                    LLVMBuildCall2(builder_, fputsTy, fputsFn, callArgs, 2, "");
-                } else if (LLVMGetTypeKind(LLVMTypeOf(v)) == LLVMIntegerTypeKind) {
-                    LLVMTypeRef itoaParams[] = {i32t, i8p, i64t, i32t};
-                    LLVMTypeRef itoaTy = LLVMFunctionType(i32t, itoaParams, 4, 0);
-                    LLVMValueRef itoaFn = LLVMGetNamedFunction(llvmModule_, "_itoa_s");
-                    if (!itoaFn) itoaFn = LLVMAddFunction(llvmModule_, "_itoa_s", itoaTy);
-                    LLVMValueRef buf = createEntryAlloca("errbuf", LLVMArrayType(LLVMInt8TypeInContext(context_), 33));
-                    LLVMValueRef itoaArgs[] = {
-                        coerce(v, i32t), buf, LLVMConstInt(i64t, 33, 0), LLVMConstInt(i32t, 10, 0)};
-                    LLVMBuildCall2(builder_, itoaTy, itoaFn, itoaArgs, 4, "");
-                    LLVMValueRef callArgs[] = {buf, stderrFile};
-                    LLVMBuildCall2(builder_, fputsTy, fputsFn, callArgs, 2, "");
-                }
-            }
-            LLVMValueRef nl = LLVMBuildGlobalStringPtr(builder_, "\n", "nl");
-            LLVMValueRef callArgs[] = {nl, stderrFile};
-            LLVMBuildCall2(builder_, fputsTy, fputsFn, callArgs, 2, "");
-            return LLVMConstInt(i32t, 0, 0);
         }
     }
 

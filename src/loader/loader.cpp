@@ -110,6 +110,8 @@ private:
             auto var = std::make_unique<Decl>();
             var->kind = DeclKind::Var;
             var->span = decl->span;
+            // Keep the source file so @del("file") can drop this definition.
+            var->origin = decl->origin;
             var->attributes.push_back("const");
             VarItem item;
             item.span = decl->span;

@@ -1,0 +1,22 @@
+// Error reporting: nlib implementation of the `err` builtin.
+@extern {
+    dot __acrt_iob_func(id: int) -> char*;
+    dot fputs(text: char*, stream: char*) -> int;
+    dot _itoa_s(value: int, buffer: char*, size: i64, radix: int) -> int;
+};
+
+dot err(text: char*) -> int {
+    var stream: char* = __acrt_iob_func(2);
+    fputs(text, stream);
+    fputs("\n", stream);
+    return 0;
+};
+
+dot err(value: int) -> int {
+    var buffer: char[33];
+    _itoa_s(value, &buffer[0], 33, 10);
+    var stream: char* = __acrt_iob_func(2);
+    fputs(&buffer[0], stream);
+    fputs("\n", stream);
+    return 0;
+};
