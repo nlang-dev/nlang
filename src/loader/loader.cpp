@@ -46,6 +46,48 @@ std::string literalText(const Expr& expr) {
     return text;
 }
 
+void renameExpr(ExprPtr& expr, const std::string& from, const std::string& to) {
+    if (!expr) return;
+    for (auto& part : expr->path) {
+        if (part == from) part = to;
+    }
+    for (auto& arg : expr->args) renameExpr(arg, from, to);
+    renameExpr(expr->lhs, from, to);
+    renameExpr(expr->rhs, from, to);
+    renameExpr(expr->third, from, to);
+    for (auto& stmt : expr->stmts) {
+        if (!stmt) continue;
+        renameExpr(stmt->expr, from, to);
+        for (auto& inner : stmt->body) {
+            if (!inner) continue;
+            renameExpr(inner->expr, from, to);
+        }
+    }
+}
+
+void renameDecl(Decl& decl, const std::string& from, const std::string& to);
+
+void renameStmt(Stmt& stmt, const std::string& from, const std::string& to) {
+    renameExpr(stmt.expr, from, to);
+    renameExpr(stmt.cond, from, to);
+    renameExpr(stmt.step, from, to);
+    renameExpr(stmt.rangeStart, from, to);
+    renameExpr(stmt.rangeEnd, from, to);
+    if (stmt.init) renameStmt(*stmt.init, from, to);
+    if (stmt.decl) renameDecl(*stmt.decl, from, to);
+    for (auto& inner : stmt.body) if (inner) renameStmt(*inner, from, to);
+    for (auto& inner : stmt.elseBody) if (inner) renameStmt(*inner, from, to);
+}
+
+void renameDecl(Decl& decl, const std::string& from, const std::string& to) {
+    renameExpr(decl.value, from, to);
+    for (auto& item : decl.vars) renameExpr(item.init, from, to);
+    for (auto& variant : decl.variants) {
+        for (auto& stmt : variant.body) if (stmt) renameStmt(*stmt, from, to);
+    }
+    for (auto& member : decl.members) if (member) renameDecl(*member, from, to);
+}
+
 class IncludeLoader {
 public:
     IncludeLoader(SourceManager& sources, Diagnostics& diagnostics,
@@ -141,6 +183,23 @@ private:
                     out.decls.end());
             }
 
+            // `@def x: T = v in { ... };` is scoped to the block: the
+            // definition and every reference inside get a hidden unique name,
+            // so `x` stops existing after the block.
+            if (!decl->members.empty()) {
+                const std::string scopedName =
+                    key + "$scope" + std::to_string(scopedDefCounter_++);
+                var->name = scopedName;
+                for (auto& item : var->vars) {
+                    for (auto& itemName : item.names) itemName = scopedName;
+                }
+                out.decls.push_back(std::move(var));
+                for (auto& member : decl->members) {
+                    renameDecl(*member, key, scopedName);
+                    processDecl(std::move(member), prefix, baseDir, out);
+                }
+                return;
+            }
             out.decls.push_back(std::move(var));
             return;
         }
@@ -472,6 +531,7 @@ private:
     Diagnostics& diagnostics_;
     const LoaderOptions& options_;
     std::unordered_set<std::string> loaded_;
+    unsigned scopedDefCounter_ = 0;
 };
 
 } // namespace

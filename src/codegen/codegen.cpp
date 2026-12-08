@@ -2886,17 +2886,10 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
         // target type, call the function named by `@def CAST_FALLBACK`
         // (default: err) instead of producing garbage.
         const bool safeCast = op == "?->";
-        // `$Name() value ?-> T` picks the handler per cast site.
-        std::string decoratorName;
-        for (const auto& decorator : expr.decorators) {
-            if (!decorator.name.empty()) {
-                decoratorName = decorator.name;
-            }
-        }
         auto castFallback = [&](LLVMTypeRef targetType) -> LLVMValueRef {
-            std::string fallbackName = decoratorName.empty() ? "err" : decoratorName;
+            // Handler comes from `@def CAST_FALLBACK = name;` (nlib: err).
+            std::string fallbackName = "err";
             for (const auto& d : module_.decls) {
-                if (!decoratorName.empty()) break;
                 if (!d || d->kind != DeclKind::Var) continue;
                 for (const auto& v : d->vars) {
                     for (const auto& nm : v.names) {

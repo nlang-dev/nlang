@@ -1,0 +1,11 @@
+﻿@def LIMIT: int = 5 in {
+    dot helper() -> int {
+        return LIMIT;
+    };
+};
+
+dot main() -> int {
+    if (helper() != 5) { return 1; };
+    if (LIMIT != 0) { return 2; };
+    return 0;
+};
