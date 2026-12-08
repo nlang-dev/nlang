@@ -183,6 +183,32 @@ dot main() -> int {
     CHECK(text.find("mul") != std::string::npos);
 }
 
+void testContractSpecialization() {
+    Fixture f(R"(dot div(a: int, b: int) -> int #? (b != 0) {
+    return a / b;
+} # {
+    return 0 - 1;
+};
+dot main() -> int {
+    return div(10, 2);
+};
+)");
+    CHECK(f.generated);
+    CHECK(f.ir().find("contract.fail") == std::string::npos);
+
+    Fixture g(R"(dot div(a: int, b: int) -> int #? (b != 0) {
+    return a / b;
+} # {
+    return 0 - 1;
+};
+dot main() -> int {
+    return div(10, 0);
+};
+)");
+    CHECK(g.generated);
+    CHECK(g.ir().find("contract.fail") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -193,6 +219,7 @@ int main() {
     testExternDeclaration();
     testContractStatic();
     testContractFullDecorator();
+    testContractSpecialization();
 
     if (g_failures == 0) {
         std::printf("All codegen tests passed\n");

@@ -238,6 +238,8 @@ bool Codegen::generate() {
         }
     }
 
+    specializeContractGuards();
+
     // nlib is always preloaded, so in an executable most of it is dead:
     // drop functions nothing references. Object-only builds keep everything.
     if (LLVMGetNamedFunction(llvmModule_, "main") != nullptr) {
@@ -1264,12 +1266,17 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
                 context_, currentFunction_, "contract.ok");
             LLVMBasicBlockRef failBlock = LLVMAppendBasicBlockInContext(
                 context_, currentFunction_, "contract.fail");
-            LLVMBuildCondBr(builder_, cond, bodyBlock, failBlock);
+            LLVMValueRef branch = LLVMBuildCondBr(builder_, cond, bodyBlock, failBlock);
 
             LLVMPositionBuilderAtEnd(builder_, failBlock);
             emitFailure();
 
             LLVMPositionBuilderAtEnd(builder_, bodyBlock);
+
+            if (ownerDecl == nullptr) {
+                contractGuards_.push_back(
+                    {currentFunction_, branch, failBlock, bodyBlock, &variant, &decl});
+            }
         }
     }
 
@@ -2304,6 +2311,122 @@ void Codegen::fuseRangeChecks() const {
             LLVMReplaceAllUsesWith(inst, fused);
             LLVMInstructionEraseFromParent(inst);
         }
+    }
+}
+
+namespace {
+
+// Evaluates a contract expression when every free name is a known constant.
+bool evalConstExpr(const Expr& expr,
+                   const std::vector<std::pair<std::string, long long>>& env,
+                   long long& out) {
+    switch (expr.kind) {
+    case ExprKind::IntLiteral:
+        out = parseIntLiteral(expr.text);
+        return true;
+    case ExprKind::CharLiteral:
+        out = decodeChar(expr.text);
+        return true;
+    case ExprKind::BoolLiteral:
+        out = expr.text == "true" ? 1 : 0;
+        return true;
+    case ExprKind::Name: {
+        const std::string& name = expr.path.empty() ? expr.text : expr.path.front();
+        for (const auto& [key, value] : env) {
+            if (key == name) {
+                out = value;
+                return true;
+            }
+        }
+        return false;
+    }
+    case ExprKind::Unary: {
+        long long v = 0;
+        if (!expr.lhs || !evalConstExpr(*expr.lhs, env, v)) return false;
+        if (expr.text == "-") { out = -v; return true; }
+        if (expr.text == "!") { out = v == 0; return true; }
+        if (expr.text == "~") { out = ~v; return true; }
+        return false;
+    }
+    case ExprKind::Binary: {
+        long long a = 0;
+        long long b = 0;
+        if (!expr.lhs || !expr.rhs ||
+            !evalConstExpr(*expr.lhs, env, a) || !evalConstExpr(*expr.rhs, env, b)) {
+            return false;
+        }
+        const std::string& op = expr.text;
+        if (op == "+") { out = a + b; return true; }
+        if (op == "-") { out = a - b; return true; }
+        if (op == "*") { out = a * b; return true; }
+        if (op == "/" && b != 0) { out = a / b; return true; }
+        if (op == "%" && b != 0) { out = a % b; return true; }
+        if (op == "==") { out = a == b; return true; }
+        if (op == "!=") { out = a != b; return true; }
+        if (op == "<") { out = a < b; return true; }
+        if (op == "<=") { out = a <= b; return true; }
+        if (op == ">") { out = a > b; return true; }
+        if (op == ">=") { out = a >= b; return true; }
+        if (op == "&&") { out = a != 0 && b != 0; return true; }
+        if (op == "||") { out = a != 0 || b != 0; return true; }
+        return false;
+    }
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+void Codegen::specializeContractGuards() {
+    for (const ContractGuard& guard : contractGuards_) {
+        if (guard.function == nullptr || guard.branch == nullptr ||
+            guard.variant == nullptr || !guard.variant->contractCond) {
+            continue;
+        }
+        bool provable = true;
+        unsigned calls = 0;
+        for (LLVMUseRef use = LLVMGetFirstUse(guard.function); use != nullptr;
+             use = LLVMGetNextUse(use)) {
+            LLVMValueRef user = LLVMGetUser(use);
+            if (user == nullptr || LLVMGetInstructionOpcode(user) != LLVMCall ||
+                LLVMGetCalledValue(user) != guard.function) {
+                provable = false;
+                break;
+            }
+            const unsigned argCount = LLVMGetNumArgOperands(user);
+            if (argCount != guard.variant->params.size()) {
+                provable = false;
+                break;
+            }
+            std::vector<std::pair<std::string, long long>> env;
+            for (unsigned i = 0; i < argCount; ++i) {
+                LLVMValueRef arg = LLVMGetArgOperand(user, i);
+                if (!LLVMIsAConstantInt(arg)) {
+                    provable = false;
+                    break;
+                }
+                env.emplace_back(guard.variant->params[i].name,
+                                 static_cast<long long>(LLVMConstIntGetSExtValue(arg)));
+            }
+            if (!provable) {
+                break;
+            }
+            long long value = 0;
+            if (!evalConstExpr(*guard.variant->contractCond, env, value) || value == 0) {
+                provable = false;
+                break;
+            }
+            ++calls;
+        }
+        if (!provable || calls == 0) {
+            continue;
+        }
+        // Every call site satisfies the contract: drop the runtime guard.
+        LLVMPositionBuilderAtEnd(builder_, LLVMGetInstructionParent(guard.branch));
+        LLVMBuildBr(builder_, guard.bodyBlock);
+        LLVMInstructionEraseFromParent(guard.branch);
+        LLVMDeleteBasicBlock(guard.failBlock);
     }
 }
 

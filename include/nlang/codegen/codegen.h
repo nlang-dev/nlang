@@ -39,6 +39,18 @@ public:
     // True when the image is just `main` with no globals (safe to pack tightly).
     bool isTrivialImage() const;
 
+    // Records a contract guard so it can be dropped when every call site is
+    // constant and satisfies the contract.
+    struct ContractGuard {
+        LLVMValueRef function = nullptr;
+        LLVMValueRef branch = nullptr;
+        LLVMBasicBlockRef failBlock = nullptr;
+        LLVMBasicBlockRef bodyBlock = nullptr;
+        const FunctionVariant* variant = nullptr;
+        const Decl* decl = nullptr;
+    };
+    void specializeContractGuards();
+
     void setOptimizationLevel(int level) { optLevel_ = level; }
     void setTargetTriple(std::string triple) { targetTriple_ = std::move(triple); }
 
@@ -155,6 +167,7 @@ private:
 
     int optLevel_ = 0;
     std::string targetTriple_ = "x86_64-pc-windows-msvc";
+    std::vector<ContractGuard> contractGuards_;
     mutable std::unordered_map<const Decl*, LLVMTypeRef> structTypes_;
 
     LLVMValueRef currentFunction_ = nullptr;
