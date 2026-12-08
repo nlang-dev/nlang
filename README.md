@@ -347,17 +347,17 @@ local namespace MyNS2 {
 
 <!--- Пример CLI (все что с "///" - комментарии пояснения, не входящие в вывод): 
 ~$ nlang
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
 Input File: None
 Output File: None
 Error [XX:XX:XXXX]: Where is no input file. /// XX:XX:XXXX - Первые XX - Этап обработки кода, XX - Раздел ошибки, XXXX - сама ошибка
 
 Cannot to compile.
-~$ nlang example/hello.n
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+~$ nlang examples/hello.n
+N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
-Input File: example/hello.n
+Input File: examples/hello.n
 Output File: hello.exe
 
 Compiled successfully.
@@ -365,10 +365,10 @@ Compiled successfully.
 ~$ ./hello.exe
 Hello, World!
 
-~$ nlang example/err_margs.n -o error.exe
-N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
+~$ nlang examples/err_margs.n -o error.exe
+N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
-Input File: example/err_margs.n
+Input File: examples/err_margs.n
 Output File: error.exe
 
 Error [3:01:01]: Amount of arguments bigger, than limit (257 vs. 256). Here:
@@ -378,3 +378,19 @@ Error [3:01:01]: Amount of arguments bigger, than limit (257 vs. 256). Here:
   2 |    mylist = el;
 
 Cannot to compile. ---!>
+
+---
+
+## nlang status
+
+Version scheme is `STANDARD.MAJOR.MINOR.PATCH`: the first number tracks the N
+language, the rest track the compiler. Current version: `0.0.3.0`.
+
+- Build: `build.ps1` (or `cmake --preset debug` + `cmake --build --preset debug`).
+  If LLVM-C is missing the script offers to download LLVM or pick a path.
+- Tests: `ctest --preset debug` (125 tests).
+- Standard library: `stdlib/bsc` (basic runtime) and `stdlib/n` (nlib, always
+  compiled in; it can be removed with `@del` like any other library).
+- Examples live in `examples/`.
+- Feature status is tracked in `docs/README_PARITY.md`, the spec in `docs/SPEC.md`.
+- License: MIT (see `LICENSE`).
