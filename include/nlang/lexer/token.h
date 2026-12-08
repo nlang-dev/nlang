@@ -48,6 +48,7 @@ enum class TokenKind : std::uint8_t {
     KwAuto,
     KwThis,
     KwSave,
+    KwIn,
 
     // Punctuation and operators
     LParen,

@@ -50,6 +50,7 @@ constexpr Entry kNames[] = {
     {"auto", TokenKind::KwAuto},
     {"this", TokenKind::KwThis},
     {"save", TokenKind::KwSave},
+    {"in", TokenKind::KwIn},
     {"(", TokenKind::LParen},
     {")", TokenKind::RParen},
     {"{", TokenKind::LBrace},
@@ -138,6 +139,7 @@ constexpr Entry kKeywords[] = {
     {"auto", TokenKind::KwAuto},
     {"this", TokenKind::KwThis},
     {"save", TokenKind::KwSave},
+    {"in", TokenKind::KwIn},
 };
 
 } // namespace

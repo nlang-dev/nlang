@@ -695,8 +695,7 @@ DeclPtr Parser::parseCompilerCall() {
             decl->value = parseExpression();
         }
         // `@def x: int = 0 in { ... };` scopes the definition to the block.
-        if (at(TokenKind::Identifier) && textOf(current()) == "in") {
-            ++pos_;
+        if (match(TokenKind::KwIn)) {
             if (match(TokenKind::LBrace)) {
                 decl->members = parseDeclBody(TokenKind::RBrace);
                 expect(TokenKind::RBrace, "'}'");
