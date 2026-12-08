@@ -2520,7 +2520,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
     const std::string name = expr.lhs && !expr.lhs->path.empty()
                                  ? expr.lhs->path.front()
                                  : std::string();
-    LLVMValueRef i32 = coerce(index, LLVMInt32TypeInContext(context_));
+    LLVMValueRef idx = coerce(index, LLVMInt64TypeInContext(context_));
     elementType = LLVMInt8TypeInContext(context_);
 
     Local* local = lookupLocal(name);
@@ -2529,7 +2529,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
         if (LLVMGetTypeKind(storage) == LLVMArrayTypeKind) {
             elementType = LLVMGetElementType(storage);
             LLVMValueRef zero = LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-            LLVMValueRef indices[] = {zero, i32};
+            LLVMValueRef indices[] = {zero, idx};
             return LLVMBuildInBoundsGEP2(builder_, storage, local->alloca,
                                          indices, 2, "elem");
         }
@@ -2537,7 +2537,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
         // Dynamic arrays index by element size; the element type travels in
         // the semantic type name ("int*"), char*/string stays bytes.
         elementType = elementTypeOf(local->type);
-        return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
+        return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &idx, 1, "elem");
     }
 
     if (globals_.count(name) != 0) {
@@ -2546,7 +2546,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
         if (LLVMGetTypeKind(storage) == LLVMArrayTypeKind) {
             elementType = LLVMGetElementType(storage);
             LLVMValueRef zero = LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-            LLVMValueRef indices[] = {zero, i32};
+            LLVMValueRef indices[] = {zero, idx};
             return LLVMBuildInBoundsGEP2(builder_, storage, global, indices, 2, "elem");
         }
         LLVMValueRef pointer = LLVMBuildLoad2(builder_, storage, global, "ptr");
@@ -2554,7 +2554,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
         elementType = gt != globalTypes_.end()
                           ? elementTypeOf(gt->second)
                           : LLVMInt8TypeInContext(context_);
-        return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
+        return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &idx, 1, "elem");
     }
 
     // Member base: this=>arr[i] / obj.arr[i]
@@ -2566,7 +2566,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
             if (LLVMGetTypeKind(storage) == LLVMArrayTypeKind) {
                 elementType = LLVMGetElementType(storage);
                 LLVMValueRef zero = LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-                LLVMValueRef indices[] = {zero, i32};
+                LLVMValueRef indices[] = {zero, idx};
                 return LLVMBuildInBoundsGEP2(builder_, storage, ptr, indices, 2, "elem");
             }
             if (LLVMGetTypeKind(storage) == LLVMPointerTypeKind) {
@@ -2589,12 +2589,12 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
                         }
                     }
                     LLVMValueRef stride = LLVMConstInt(LLVMInt64TypeInContext(context_), 12, 0);
-                    LLVMValueRef idx64 = coerce(i32, LLVMInt64TypeInContext(context_));
+                    LLVMValueRef idx64 = coerce(idx, LLVMInt64TypeInContext(context_));
                     LLVMValueRef off = LLVMBuildMul(builder_, idx64, stride, "body.off");
                     return LLVMBuildInBoundsGEP2(builder_, LLVMInt8TypeInContext(context_), pointer, &off, 1, "elem");
                 }
                 elementType = LLVMInt8TypeInContext(context_);
-                return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
+                return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &idx, 1, "elem");
             }
         }
     }
@@ -2608,14 +2608,14 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
             if (LLVMGetTypeKind(storage) == LLVMArrayTypeKind) {
                 elementType = LLVMGetElementType(storage);
                 LLVMValueRef zero = LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-                LLVMValueRef indices[] = {zero, i32};
+                LLVMValueRef indices[] = {zero, idx};
                 // field ptr points to array storage; GEP from that.
                 return LLVMBuildInBoundsGEP2(builder_, storage, ptr, indices, 2, "elem");
             }
             LLVMValueRef pointer = LLVMBuildLoad2(builder_, storage, ptr, "ptr");
             if (LLVMGetTypeKind(LLVMTypeOf(pointer)) == LLVMPointerTypeKind) {
                 elementType = LLVMInt8TypeInContext(context_);
-                return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
+                return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &idx, 1, "elem");
             }
         }
     }
@@ -2625,7 +2625,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
         LLVMValueRef pointer = emitExpr(*expr.lhs);
         if (LLVMGetTypeKind(LLVMTypeOf(pointer)) == LLVMPointerTypeKind) {
             elementType = LLVMInt8TypeInContext(context_);
-            return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &i32, 1, "elem");
+            return LLVMBuildInBoundsGEP2(builder_, elementType, pointer, &idx, 1, "elem");
         }
     }
 
