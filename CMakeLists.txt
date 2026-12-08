@@ -800,6 +800,14 @@ add_test(NAME e2e_cast_decorator_wip
         -DEXPECTED=0
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 
+add_test(NAME e2e_decl_decorator_wip
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/decl_decorator_wip.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_decl_decorator_wip.exe
+        -DEXPECTED=42
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
 add_test(NAME e2e_later_body_struct_copy_wip
     COMMAND ${CMAKE_COMMAND}
         -DNLANG=$<TARGET_FILE:nlang>

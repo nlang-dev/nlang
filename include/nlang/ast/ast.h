@@ -199,6 +199,7 @@ struct Decl {
 
     std::string name;
     std::string baseName;
+    std::vector<Decorator> decorators; // `$Name(...)` before the declaration
     std::string visibility; // "private", "public" or empty
     std::vector<std::string> attributes; // stable, unstable, inline, const, local, static
 

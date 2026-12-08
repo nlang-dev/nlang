@@ -1,0 +1,7 @@
+﻿$Full() dot foo(x: int) -> int {
+    return x + 1;
+};
+
+dot main() -> int {
+    return foo(41);
+};

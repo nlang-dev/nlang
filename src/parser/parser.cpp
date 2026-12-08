@@ -166,6 +166,11 @@ Module Parser::parseModule() {
 DeclPtr Parser::parseDecl() {
     const Token begin = current();
 
+    std::vector<Decorator> decorators;
+    if (at(TokenKind::Dollar)) {
+        decorators = parseDecorators();
+    }
+
     std::vector<std::string> attributes;
     std::string visibility;
     while (true) {
@@ -217,6 +222,9 @@ DeclPtr Parser::parseDecl() {
         }
         if (decl->visibility.empty()) {
             decl->visibility = std::move(visibility);
+        }
+        for (auto& decorator : decorators) {
+            decl->decorators.push_back(std::move(decorator));
         }
         if (decl->span.length == 0) {
             decl->span = spanOf(begin);
