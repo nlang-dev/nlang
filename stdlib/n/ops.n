@@ -1,3 +1,5 @@
+@def CAST_FALLBACK: auto = err;
+
 oper (value: auto) -> (target: auto) {
     // builtin cast (compiler fallback while oper-lowering is WIP)
     return value;

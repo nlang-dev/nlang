@@ -329,12 +329,16 @@ DeclPtr Parser::parseFunction(bool isOper) {
         variant.span = spanOf(current());
         variant.params = parseParams();
         variant.ret = parseReturnClause();
+        parseContracts(variant);
 
         if (at(TokenKind::LBrace)) {
             variant.body = parseBlock();
             variant.hasBody = true;
         } else {
             variant.body.clear();
+        }
+        if (match(TokenKind::Hash) && at(TokenKind::LBrace)) {
+            variant.defaultBody = parseBlock();
         }
         decl->variants.push_back(std::move(variant));
 
@@ -1364,7 +1368,55 @@ std::string Parser::binaryOperator(TokenKind kind) const {
     }
 }
 
+std::vector<Decorator> Parser::parseDecorators() {
+    std::vector<Decorator> decorators;
+    while (at(TokenKind::Dollar)) {
+        const Token dollar = current();
+        ++pos_;
+        Decorator decorator;
+        decorator.span = spanOf(dollar);
+        decorator.name = textOf(expect(TokenKind::Identifier, "decorator name"));
+        if (match(TokenKind::LParen)) {
+            if (!at(TokenKind::RParen)) {
+                do {
+                    decorator.args.push_back(parseExpression());
+                } while (match(TokenKind::Comma));
+            }
+            expect(TokenKind::RParen, "')'");
+        }
+        decorators.push_back(std::move(decorator));
+    }
+    return decorators;
+}
+
+void Parser::parseContracts(FunctionVariant& variant) {
+    if (!match(TokenKind::Hash)) {
+        return;
+    }
+    if (match(TokenKind::Question)) {
+        expect(TokenKind::LParen, "'('");
+        variant.contractCond = parseExpression();
+        expect(TokenKind::RParen, "')'");
+        if (match(TokenKind::Hash) && at(TokenKind::LBrace)) {
+            variant.defaultBody = parseBlock();
+        }
+    } else if (at(TokenKind::LBrace)) {
+        variant.defaultBody = parseBlock();
+    }
+}
+
 ExprPtr Parser::parseExpression(int minPrecedence) {
+    if (at(TokenKind::Dollar)) {
+        std::vector<Decorator> decorators = parseDecorators();
+        ExprPtr decorated = parseExpression(minPrecedence);
+        if (decorated != nullptr) {
+            for (auto& decorator : decorators) {
+                decorated->decorators.push_back(std::move(decorator));
+            }
+        }
+        return decorated;
+    }
+
     ExprPtr left = parseUnary();
     if (!left) {
         return nullptr;

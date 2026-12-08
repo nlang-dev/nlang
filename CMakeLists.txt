@@ -1,6 +1,6 @@
 ﻿cmake_minimum_required(VERSION 3.25)
 
-project(nlang VERSION 0.0.2.0 LANGUAGES CXX)
+project(nlang VERSION 0.0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -781,6 +781,22 @@ add_test(NAME e2e_void_empty_body
         -DNLANG=$<TARGET_FILE:nlang>
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/void_empty_body.n
         -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_void_empty_body.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
+add_test(NAME e2e_contract_default
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/contract_default.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_contract_default.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
+add_test(NAME e2e_cast_decorator_wip
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cast_decorator_wip.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_cast_decorator_wip.exe
         -DEXPECTED=0
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 

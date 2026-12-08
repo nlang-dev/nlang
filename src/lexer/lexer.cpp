@@ -359,6 +359,7 @@ void Lexer::lexOperator(std::vector<Token>& out) {
     case '?': emit(TokenKind::Question, 1); return;
     case '~': emit(TokenKind::Tilde, 1); return;
     case '#': emit(TokenKind::Hash, 1); return;
+    case '$': emit(TokenKind::Dollar, 1); return;
 
     case ':':
         if (n1 == ':') emit(TokenKind::ColonColon, 2);

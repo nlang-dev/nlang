@@ -101,6 +101,7 @@ enum class TokenKind : std::uint8_t {
     PlusPlus,
     MinusMinus,
     Hash,
+    Dollar,
 
     Count,
 };

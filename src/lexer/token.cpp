@@ -101,6 +101,7 @@ constexpr Entry kNames[] = {
     {"++", TokenKind::PlusPlus},
     {"--", TokenKind::MinusMinus},
     {"#", TokenKind::Hash},
+    {"$", TokenKind::Dollar},
 };
 
 static_assert(std::size(kNames) == static_cast<std::size_t>(TokenKind::Count),

@@ -616,6 +616,9 @@ Type Analyzer::checkExpr(Scope* scope, const Expr& expr, bool asCallee) {
             result = symbol->type;
         } else if (name == "auto" || name == "later" || name == "this" || name == "null") {
             result = Type{name == "null" ? TypeKind::Pointer : TypeKind::Auto, name, nullptr};
+        } else if (name == "err" || name == "now" || name == "len" ||
+                   name == "length" || name == "kill" || name == "sizeof") {
+            result = Type{TypeKind::Auto, name, nullptr};
         } else if (asCallee) {
             // Unknown callees are builtins resolved later by the backend
             // (err, now, len, kill, ...).

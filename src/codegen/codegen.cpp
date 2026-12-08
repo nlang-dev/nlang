@@ -1194,6 +1194,48 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
         declareLocal(param.name, alloca, semantic);
     }
 
+    // Contract: `#? (cond)` guards the body; on failure the default body
+    // (`# { ... }`) runs, or the function returns zero.
+    if (variant.contractCond) {
+        LLVMValueRef cond = toBool(emitExpr(*variant.contractCond));
+        LLVMBasicBlockRef bodyBlock = LLVMAppendBasicBlockInContext(
+            context_, currentFunction_, "contract.ok");
+        LLVMBasicBlockRef failBlock = LLVMAppendBasicBlockInContext(
+            context_, currentFunction_, "contract.fail");
+        LLVMBuildCondBr(builder_, cond, bodyBlock, failBlock);
+
+        LLVMPositionBuilderAtEnd(builder_, failBlock);
+        if (!variant.defaultBody.empty()) {
+            emitBlock(variant.defaultBody);
+            if (!terminated()) {
+                LLVMBuildRet(builder_, LLVMConstNull(currentReturnType_));
+            }
+        } else {
+            LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
+            LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
+            LLVMTypeRef iobParams[] = {i32t};
+            LLVMTypeRef iobTy = LLVMFunctionType(i8p, iobParams, 1, 0);
+            LLVMValueRef iobFn = LLVMGetNamedFunction(llvmModule_, "__acrt_iob_func");
+            if (!iobFn) iobFn = LLVMAddFunction(llvmModule_, "__acrt_iob_func", iobTy);
+            LLVMValueRef two = LLVMConstInt(i32t, 2, 0);
+            LLVMValueRef stderrFile = LLVMBuildCall2(builder_, iobTy, iobFn, &two, 1, "stderr");
+            LLVMTypeRef params[] = {i8p, i8p};
+            LLVMTypeRef fputsTy = LLVMFunctionType(i32t, params, 2, 0);
+            LLVMValueRef fputsFn = LLVMGetNamedFunction(llvmModule_, "fputs");
+            if (!fputsFn) fputsFn = LLVMAddFunction(llvmModule_, "fputs", fputsTy);
+            LLVMValueRef msg = LLVMBuildGlobalStringPtr(builder_, "Error: contract violated\n", "contractmsg");
+            LLVMValueRef args[] = {msg, stderrFile};
+            LLVMBuildCall2(builder_, fputsTy, fputsFn, args, 2, "");
+            if (LLVMGetTypeKind(currentReturnType_) == LLVMVoidTypeKind) {
+                LLVMBuildRetVoid(builder_);
+            } else {
+                LLVMBuildRet(builder_, LLVMConstNull(currentReturnType_));
+            }
+        }
+
+        LLVMPositionBuilderAtEnd(builder_, bodyBlock);
+    }
+
     emitBlock(variant.body);
 
     if (!terminated()) {
@@ -2663,9 +2705,17 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
         // target type, call the function named by `@def CAST_FALLBACK`
         // (default: err) instead of producing garbage.
         const bool safeCast = op == "?->";
+        // `$Name() value ?-> T` picks the handler per cast site.
+        std::string decoratorName;
+        for (const auto& decorator : expr.decorators) {
+            if (!decorator.name.empty()) {
+                decoratorName = decorator.name;
+            }
+        }
         auto castFallback = [&](LLVMTypeRef targetType) -> LLVMValueRef {
-            std::string fallbackName = "err";
+            std::string fallbackName = decoratorName.empty() ? "err" : decoratorName;
             for (const auto& d : module_.decls) {
+                if (!decoratorName.empty()) break;
                 if (!d || d->kind != DeclKind::Var) continue;
                 for (const auto& v : d->vars) {
                     for (const auto& nm : v.names) {

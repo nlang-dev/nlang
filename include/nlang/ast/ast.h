@@ -20,6 +20,13 @@ using TypePtr = std::unique_ptr<TypeNode>;
 using StmtPtr = std::unique_ptr<Stmt>;
 using DeclPtr = std::unique_ptr<Decl>;
 
+// `$Name(args)` attached to the following expression or declaration.
+struct Decorator {
+    SourceSpan span;
+    std::string name;
+    std::vector<ExprPtr> args;
+};
+
 enum class ExprKind {
     IntLiteral,
     FloatLiteral,
@@ -59,6 +66,9 @@ struct Expr {
 
     // true for postfix ++/-- and for the critical @! compiler call.
     bool flag = false;
+
+    // `$Name(...)` decorators written before this expression.
+    std::vector<Decorator> decorators;
 };
 
 enum class AstTypeKind {
@@ -125,6 +135,14 @@ struct FunctionVariant {
     std::vector<StmtPtr> body;
     // True when `{ ... }` was written, even if it is empty (`{}`).
     bool hasBody = false;
+
+    // Contracts: `#? (cond)` guards the body, `# { ... }` is the default body
+    // used when the guard fails.
+    ExprPtr contractCond;
+    std::vector<StmtPtr> defaultBody;
+
+    // `$Name(...)` decorators on this variant.
+    std::vector<Decorator> decorators;
 };
 
 enum class StmtKind {
