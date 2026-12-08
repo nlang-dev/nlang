@@ -347,7 +347,7 @@ local namespace MyNS2 {
 
 <!--- Пример CLI (все что с "///" - комментарии пояснения, не входящие в вывод): 
 ~$ nlang
-N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
 Input File: None
 Output File: None
@@ -355,7 +355,7 @@ Error [XX:XX:XXXX]: Where is no input file. /// XX:XX:XXXX - Первые XX - �
 
 Cannot to compile.
 ~$ nlang examples/hello.n
-N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
 Input File: examples/hello.n
 Output File: hello.exe
@@ -366,7 +366,7 @@ Compiled successfully.
 Hello, World!
 
 ~$ nlang examples/err_margs.n -o error.exe
-N Language Compiler - Prototype 0.0.3.0+dev. (For WinNT 10.0 26300+ (26H2+))
+N Language Compiler - Prototype 0.0.1.0+dev. (For WinNT 10.0 26300+ (26H2+))
 --++==::+-
 Input File: examples/err_margs.n
 Output File: error.exe
@@ -379,18 +379,37 @@ Error [3:01:01]: Amount of arguments bigger, than limit (257 vs. 256). Here:
 
 Cannot to compile. ---!>
 
----
+## Контракты
 
-## nlang status
+Функция может объявлять контракт - условие, которое проверяется на входе:
 
-Version scheme is `STANDARD.MAJOR.MINOR.PATCH`: the first number tracks the N
-language, the rest track the compiler. Current version: `0.0.3.0`.
+```n
+dot div(a: int, b: int) -> int #? (b != 0) {
+    return a / b;
+} # {
+    return 0;
+};
+```
 
-- Build: `build.ps1` (or `cmake --preset debug` + `cmake --build --preset debug`).
-  If LLVM-C is missing the script offers to download LLVM or pick a path.
-- Tests: `ctest --preset debug` (125 tests).
-- Standard library: `stdlib/bsc` (basic runtime) and `stdlib/n` (nlib, always
-  compiled in; it can be removed with `@del` like any other library).
-- Examples live in `examples/`.
-- Feature status is tracked in `docs/README_PARITY.md`, the spec in `docs/SPEC.md`.
-- License: MIT (see `LICENSE`).
+- `#? (условие)` - контракт-вопрос: тело функции выполняется, только если условие истинно.
+- `# { ... }` - контракт по умолчанию: выполняется, когда условие ложно.
+- Если контракта по умолчанию нет, при нарушении выводится `Error: contract violated` и возвращается 0.
+- Литеральные условия (`#? (1)`, `#? (0)`) решаются на этапе компиляции: компилируется только достижимая ветка.
+- Если все вызовы функции имеют константные аргументы и удовлетворяют условию, рантайм-проверка удаляется из образа.
+- Декоратор `$full()` заставляет компилировать все ветки контракта.
+
+## Декораторы
+
+Декоратор пишется перед выражением или объявлением:
+
+```n
+$name(аргументы) выражение;
+$command.field = значение вызов(...);
+```
+
+Имена декораторов - camelCase с маленькой буквы. Сейчас определены:
+
+- `$full()` - компилировать функцию полностью (все ветки контракта).
+- `$std(n)` - зарезервировано на будущее: выбор версии стандарта для конкретного вызова (пока без семантики).
+- `$command.name = value` - подменить аргумент, передаваемый параметру `name` при вызове.
+- `$fallback()` перед `?->` - задать функцию, которая вызывается, если значение нельзя представить в целевом типе (приоритетнее `@def CAST_FALLBACK`).
