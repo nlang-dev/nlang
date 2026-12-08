@@ -40,6 +40,7 @@ public:
     bool isTrivialImage() const;
 
     void setOptimizationLevel(int level) { optLevel_ = level; }
+    void setTargetTriple(std::string triple) { targetTriple_ = std::move(triple); }
 
     // Own condition optimization: `x <= K || x > M` becomes one unsigned compare.
     void fuseRangeChecks() const;
@@ -153,6 +154,7 @@ private:
     bool implicitFieldPointer(const std::string& name, FieldInfo& out, LLVMValueRef& ptr);
 
     int optLevel_ = 0;
+    std::string targetTriple_ = "x86_64-pc-windows-msvc";
     mutable std::unordered_map<const Decl*, LLVMTypeRef> structTypes_;
 
     LLVMValueRef currentFunction_ = nullptr;

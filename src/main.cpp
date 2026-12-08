@@ -34,6 +34,7 @@ struct CliOptions {
     std::string input;
     std::string output;
     std::string cc;
+    std::string target;
     std::string stdlibDir;
     std::vector<std::string> includeDirs;
     std::vector<std::string> linkDirs;
@@ -68,6 +69,7 @@ void printHelp() {
     std::printf("  -Wl,<arg>          Pass raw argument to linker/clang.\n");
     std::printf("  --link-arg <arg>   Pass raw argument to linker/clang.\n");
     std::printf("  --cc <path>        C/C++ linker driver (default: clang++).\n");
+    std::printf("  --target <triple>  LLVM target triple (default: x86_64-pc-windows-msvc).\n");
     std::printf("  -DNAME[=VALUE]     Define compiler macro (@def-style, WIP).\n");
     std::printf("  -g                 Pass debug info flag to linker/clang.\n");
     std::printf("  -v, --verbose      Print tool commands.\n");
@@ -162,6 +164,9 @@ int compileFile(const std::string& input, const CliOptions& cli) {
 
     nlang::Codegen codegen(module, analyzer.model(), sources, *id, diagnostics);
     codegen.setOptimizationLevel(cli.optLevel);
+    if (!cli.target.empty()) {
+        codegen.setTargetTriple(cli.target);
+    }
     if (!codegen.generate() || diagnostics.hasErrors()) {
         diagnostics.printAll(stderr, sources);
         return 1;
@@ -483,6 +488,10 @@ int main(int argc, char** argv) {
             }
             if (isOption(arg, "--cc")) {
                 if (!takeValue(i, argc, argv, "--cc", cli.cc)) return 2;
+                continue;
+            }
+            if (isOption(arg, "--target")) {
+                if (!takeValue(i, argc, argv, "--target", cli.target)) return 2;
                 continue;
             }
             if (isOption(arg, "--link-arg")) {

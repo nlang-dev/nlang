@@ -16,8 +16,6 @@
 namespace nlang {
 namespace {
 
-constexpr const char* kTriple = "x86_64-pc-windows-msvc";
-
 std::string decodeString(std::string_view raw) {
     std::string out;
     if (raw.size() >= 2 && raw.front() == '"' && raw.back() == '"') {
@@ -3909,7 +3907,7 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
 
     LLVMTargetRef target = nullptr;
     char* message = nullptr;
-    if (LLVMGetTargetFromTriple(kTriple, &target, &message) != 0) {
+    if (LLVMGetTargetFromTriple(targetTriple_.c_str(), &target, &message) != 0) {
         error = message != nullptr ? message : "x86-64 target is unavailable";
         if (message != nullptr) {
             LLVMDisposeMessage(message);
@@ -3940,7 +3938,7 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
     else if (optLevel_ >= 3) codegenLevel = LLVMCodeGenLevelAggressive;
 
     LLVMTargetMachineRef machine = LLVMCreateTargetMachine(
-        target, kTriple, cpu.c_str(), features.c_str(), codegenLevel,
+        target, targetTriple_.c_str(), cpu.c_str(), features.c_str(), codegenLevel,
         LLVMRelocDefault, LLVMCodeModelDefault);
     if (machine == nullptr) {
         error = "cannot create the x86-64 target machine";
