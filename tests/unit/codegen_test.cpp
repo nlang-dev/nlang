@@ -168,7 +168,7 @@ dot main() -> int {
 }
 
 void testContractFullDecorator() {
-    Fixture f(R"($Full() dot g(x: int) -> int #? (0) {
+    Fixture f(R"($full() dot g(x: int) -> int #? (0) {
     return x * 33 + 7;
 } # {
     return 0 - 2;
@@ -179,7 +179,7 @@ dot main() -> int {
 )");
     CHECK(f.generated);
     const std::string text = f.ir();
-    // $Full() keeps both contract paths in the image.
+    // $full() keeps both contract paths in the image.
     CHECK(text.find("mul") != std::string::npos);
 }
 

@@ -24,6 +24,8 @@ using DeclPtr = std::unique_ptr<Decl>;
 struct Decorator {
     SourceSpan span;
     std::string name;
+    // `$command.name = value`: the overridden variable.
+    std::string field;
     std::vector<ExprPtr> args;
 };
 

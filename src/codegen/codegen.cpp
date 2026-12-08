@@ -1253,7 +1253,7 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
         // path is emitted. `$Full()` forces every path to be compiled.
         bool forceFull = false;
         for (const auto& decorator : decl.decorators) {
-            if (decorator.name == "Full") {
+            if (decorator.name == "full") {
                 forceFull = true;
             }
         }
@@ -3853,10 +3853,44 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
         return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
     }
 
+    // `$command.name = value` overrides the argument passed for parameter `name`.
+    std::unordered_map<std::string, const Expr*> commandOverrides;
+    for (const auto& decorator : expr.decorators) {
+        if (decorator.name == "command" && !decorator.field.empty() &&
+            !decorator.args.empty() && decorator.args.front()) {
+            commandOverrides[decorator.field] = decorator.args.front().get();
+        }
+    }
+    const std::vector<Param>* hintParams = nullptr;
+    if (!it->second.empty() && it->second.front().decl != nullptr) {
+        const Decl* hintDecl = it->second.front().decl;
+        const std::size_t variantIndex = it->second.front().variantIndex;
+        if (variantIndex < hintDecl->variants.size()) {
+            hintParams = &hintDecl->variants[variantIndex].params;
+        }
+    }
+
     std::vector<LLVMValueRef> args;
     args.reserve(expr.args.size());
+    std::size_t argIndex = 0;
     for (const auto& arg : expr.args) {
-        args.push_back(emitExpr(*arg));
+        const Expr* toEmit = arg.get();
+        if (hintParams != nullptr && !commandOverrides.empty()) {
+            std::size_t seen = 0;
+            for (const auto& param : *hintParams) {
+                if (param.isThis) continue;
+                if (seen == argIndex) {
+                    auto override = commandOverrides.find(param.name);
+                    if (override != commandOverrides.end()) {
+                        toEmit = override->second;
+                    }
+                    break;
+                }
+                ++seen;
+            }
+        }
+        args.push_back(toEmit != nullptr ? emitExpr(*toEmit) : nullptr);
+        ++argIndex;
     }
 
     const FunctionInfo* selected = &it->second.front();

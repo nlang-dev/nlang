@@ -1,5 +1,5 @@
-﻿$Std(1) var a: [int] = 5;
-$Std(2) var b: [int] = [7];
+﻿$std(1) var a: [int] = 5;
+$std(2) var b: [int] = [7];
 
 dot main() -> int {
     if (a != 5) { return 1; };

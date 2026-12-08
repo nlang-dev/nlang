@@ -1413,7 +1413,7 @@ std::string Parser::binaryOperator(TokenKind kind) const {
 void Parser::applyStdDecorator(Decl& decl) {
     int version = 0;
     for (const auto& decorator : decl.decorators) {
-        if (decorator.name != "Std" || decorator.args.empty() || !decorator.args.front()) {
+        if (decorator.name != "std" || decorator.args.empty() || !decorator.args.front()) {
             continue;
         }
         const Expr& arg = *decorator.args.front();
@@ -1460,7 +1460,11 @@ std::vector<Decorator> Parser::parseDecorators() {
         Decorator decorator;
         decorator.span = spanOf(dollar);
         decorator.name = textOf(expect(TokenKind::Identifier, "decorator name"));
-        if (match(TokenKind::LParen)) {
+        if (match(TokenKind::Dot)) {
+            decorator.field = textOf(expect(TokenKind::Identifier, "decorator field"));
+            expect(TokenKind::Assign, "'='");
+            decorator.args.push_back(parseExpression());
+        } else if (match(TokenKind::LParen)) {
             if (!at(TokenKind::RParen)) {
                 do {
                     decorator.args.push_back(parseExpression());
