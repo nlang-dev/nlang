@@ -1,6 +1,7 @@
 #include "nlang/parser/parser.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -226,6 +227,7 @@ DeclPtr Parser::parseDecl() {
         for (auto& decorator : decorators) {
             decl->decorators.push_back(std::move(decorator));
         }
+        applyStdDecorator(*decl);
         if (decl->span.length == 0) {
             decl->span = spanOf(begin);
         }
@@ -1040,6 +1042,38 @@ StmtPtr Parser::parseStatement() {
         return nullptr;
     }
 
+    if (at(TokenKind::Dollar)) {
+        const Token begin = current();
+        std::vector<Decorator> decorators = parseDecorators();
+        if (isDeclStart(current().kind)) {
+            DeclPtr decl = parseDecl();
+            if (decl) {
+                for (auto& decorator : decorators) {
+                    decl->decorators.push_back(std::move(decorator));
+                }
+                applyStdDecorator(*decl);
+            }
+            auto stmt = std::make_unique<Stmt>();
+            stmt->span = spanOf(begin);
+            if (decl && (decl->kind == DeclKind::Var || decl->kind == DeclKind::VarBlock)) {
+                stmt->kind = StmtKind::Var;
+                stmt->decl = std::move(decl);
+            }
+            return stmt;
+        }
+        ExprPtr expr = parseExpression();
+        if (expr) {
+            for (auto& decorator : decorators) {
+                expr->decorators.push_back(std::move(decorator));
+            }
+        }
+        auto stmt = std::make_unique<Stmt>();
+        stmt->kind = StmtKind::Expr;
+        stmt->span = spanOf(begin);
+        stmt->expr = std::move(expr);
+        return stmt;
+    }
+
     if (match(TokenKind::Semicolon)) {
         auto stmt = std::make_unique<Stmt>();
         stmt->kind = StmtKind::Empty;
@@ -1373,6 +1407,48 @@ std::string Parser::binaryOperator(TokenKind kind) const {
     case TokenKind::Slash: return "/";
     case TokenKind::Percent: return "%";
     default: return "?";
+    }
+}
+
+void Parser::applyStdDecorator(Decl& decl) {
+    int version = 0;
+    for (const auto& decorator : decl.decorators) {
+        if (decorator.name != "Std" || decorator.args.empty() || !decorator.args.front()) {
+            continue;
+        }
+        const Expr& arg = *decorator.args.front();
+        if (arg.kind == ExprKind::IntLiteral) {
+            char* end = nullptr;
+            const long parsed = std::strtol(arg.text.c_str(), &end, 0);
+            if (end != arg.text.c_str()) {
+                version = static_cast<int>(parsed);
+            }
+        }
+    }
+    if (version <= 0) {
+        return;
+    }
+    for (auto& item : decl.vars) {
+        if (!item.type || item.type->kind != AstTypeKind::Bracket) {
+            continue;
+        }
+        TypeNode& marker = *item.type;
+        if (version >= 2) {
+            // Standard 2: `[T]` is an array of one element.
+            auto array = std::make_unique<TypeNode>();
+            array->kind = AstTypeKind::Array;
+            array->span = marker.span;
+            array->element = std::move(marker.element);
+            auto size = std::make_unique<Expr>();
+            size->kind = ExprKind::IntLiteral;
+            size->text = "1";
+            size->span = marker.span;
+            array->size = std::move(size);
+            item.type = std::move(array);
+        } else {
+            // Standard 1: keep the fixed-type marker, but stop warning about it.
+            marker.explicitStd = true;
+        }
     }
 }
 

@@ -95,6 +95,9 @@ struct TypeNode {
     // Trailing ~ ("auto~").
     bool strong = false;
 
+    // The standard version for this type was chosen explicitly ($Std(n)).
+    bool explicitStd = false;
+
     // Variadic parameter limit (..256), -1 when absent.
     int variadicLimit = -1;
 };

@@ -890,6 +890,25 @@ void Codegen::emitGlobals() {
                                             item.init->text == "true" ? 1 : 0, 0);
                     } else if (item.init->kind == ExprKind::CharLiteral) {
                         init = LLVMConstInt(type, decodeChar(item.init->text), 0);
+                    } else if (item.init->kind == ExprKind::InitList &&
+                               LLVMGetTypeKind(type) == LLVMArrayTypeKind) {
+                        // Constant global array initializer: [a, b, ...].
+                        LLVMTypeRef element = LLVMGetElementType(type);
+                        std::vector<LLVMValueRef> values;
+                        bool allConstant = true;
+                        for (const auto& arg : item.init->args) {
+                            if (!arg || arg->kind != ExprKind::IntLiteral) {
+                                allConstant = false;
+                                break;
+                            }
+                            values.push_back(LLVMConstInt(
+                                element,
+                                static_cast<unsigned long long>(parseIntLiteral(arg->text)), 1));
+                        }
+                        const unsigned length = LLVMGetArrayLength(type);
+                        if (allConstant && values.size() == length) {
+                            init = LLVMConstArray(element, values.data(), length);
+                        }
                     }
                 }
 

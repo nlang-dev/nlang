@@ -75,6 +75,7 @@ private:
     ExprPtr parseExpression(int minPrecedence = 1);
     ExprPtr parseUnary();
     std::vector<Decorator> parseDecorators();
+    void applyStdDecorator(Decl& decl);
     void parseContracts(FunctionVariant& variant);
     ExprPtr parsePostfix(ExprPtr base);
     ExprPtr parsePrimary();
