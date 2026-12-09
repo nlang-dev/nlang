@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> ctor_init
+
 class A {
     public {
         var x: int;

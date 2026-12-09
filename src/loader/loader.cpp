@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Loader
+
 #include "nlang/loader/loader.h"
 
 #include "nlang/lexer/lexer.h"
@@ -126,6 +129,28 @@ private:
                      const std::filesystem::path& baseDir, Module& out) {
         if (!decl) {
             return;
+        }
+
+        for (const auto& decorator : decl->decorators) {
+            if (decorator.name != "target") continue;
+            bool selected = false;
+            if (decorator.args.empty()) {
+                diagnostics_.error(Stage::Driver, 3, 4,
+                                   "$target requires a platform name", decorator.span);
+                return;
+            }
+            for (const auto& argument : decorator.args) {
+                const std::string platform = literalText(*argument);
+                if (argument->kind != ExprKind::StringLiteral ||
+                    (platform != "windows" && platform != "linux")) {
+                    diagnostics_.error(Stage::Driver, 3, 4,
+                                       "$target expects \"windows\" or \"linux\"",
+                                       decorator.span);
+                    return;
+                }
+                selected = selected || platform == options_.targetPlatform;
+            }
+            if (!selected) return;
         }
 
         if (decl->kind == DeclKind::CompilerCall && decl->name == "add") {
@@ -269,12 +294,10 @@ private:
         // Top-level `var { io = @add("..."), ... }` / `const local var { ... }`
         // forms: keep the declaration but also load referenced files.
         if (decl->kind == DeclKind::Var) {
-            bool loadedAny = false;
             for (const auto& item : decl->vars) {
                 if (item.init && item.init->kind == ExprKind::CompilerCall &&
                     item.init->text == "add") {
                     loadExpression(item.init.get(), prefix, baseDir, out);
-                    loadedAny = true;
                 }
             }
             // Also scan nested init lists (e.g. var { a=@add(...), b=@add(...) }).
@@ -283,11 +306,9 @@ private:
                 for (const auto& el : item.init->args) {
                     if (el && el->kind == ExprKind::CompilerCall && el->text == "add") {
                         loadExpression(el.get(), prefix, baseDir, out);
-                        loadedAny = true;
                     }
                 }
             }
-            (void)loadedAny;
         }
 
         if (decl->kind == DeclKind::Namespace) {

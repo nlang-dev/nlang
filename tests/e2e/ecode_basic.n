@@ -1,1 +1,4 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> ecode_basic
+
 dot main() -> sout { var e: ecode = 0; if (e != 0) { return 1; }; return 0; };

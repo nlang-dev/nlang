@@ -1,0 +1,18 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> shared_write_race -> N
+
+@extern {
+    dot pthread_create(thread: usize*, attr: char*, entry: char*, data: int*) -> int;
+    dot pthread_join(thread: usize, result: char*) -> int;
+};
+var shared: int = 0;
+dot worker(data: int*) -> int* { shared = 1; return null; };
+dot main() -> int {
+    var first: usize;
+    var second: usize;
+    pthread_create(&first, null, worker, &shared);
+    pthread_create(&second, null, worker, &shared);
+    pthread_join(first, null);
+    pthread_join(second, null);
+    return shared;
+};

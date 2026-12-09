@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> save_arg
+
 dot addelement(item: auto, items: save auto* = []) -> auto* { // save - saving value
     items += item;
     return items;

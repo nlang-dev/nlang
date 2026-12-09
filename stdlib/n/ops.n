@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> n -> ops
+
 @def CAST_FALLBACK: auto = err;
 
 oper (value: auto) -> (target: auto) {

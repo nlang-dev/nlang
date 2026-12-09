@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_fs
+
 const local var {
     fs = @add("bsc/fs.n")
 };

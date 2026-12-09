@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> null_ptr
+
 // Null pointer literal example.
 dot main() -> sout {
     var p: char* = null;

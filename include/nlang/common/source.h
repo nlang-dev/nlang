@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Common -> Source
+
 #pragma once
 
 #include <cstdint>

@@ -1,10 +1,14 @@
-// Error reporting: nlib implementation of the `err` builtin.
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> n -> error
+
+$target("windows")
 @extern {
     dot __acrt_iob_func(id: int) -> char*;
     dot fputs(text: char*, stream: char*) -> int;
     dot _itoa_s(value: int, buffer: char*, size: i64, radix: int) -> int;
 };
 
+$target("windows")
 dot err(text: char*) -> int {
     var stream: char* = __acrt_iob_func(2);
     fputs(text, stream);
@@ -12,11 +16,50 @@ dot err(text: char*) -> int {
     return 0;
 };
 
+$target("windows")
 dot err(value: int) -> int {
     var buffer: char[33];
     _itoa_s(value, &buffer[0], 33, 10);
     var stream: char* = __acrt_iob_func(2);
     fputs(&buffer[0], stream);
     fputs("\n", stream);
+    return 0;
+};
+
+$target("linux")
+@extern {
+    dot write(fd: int, buffer: char*, count: usize) -> i64;
+};
+
+$target("linux")
+dot err(text: char*) -> int {
+    var count: usize = 0;
+    while (text[count] != '\0') { count = count + 1; };
+    write(2, text, count);
+    write(2, "\n", 1);
+    return 0;
+};
+
+$target("linux")
+dot err(value: int) -> int {
+    var number: i64 = value -> i64;
+    var buffer: char[12];
+    var position: int = 12;
+    if (number < 0) { number = 0 - number; };
+    if (number == 0) {
+        position = position - 1;
+        buffer[position] = '0';
+    };
+    while (number > 0) {
+        position = position - 1;
+        buffer[position] = (48 + number % 10) -> char;
+        number = number / 10;
+    };
+    if (value < 0) {
+        position = position - 1;
+        buffer[position] = '-';
+    };
+    write(2, &buffer[position], (12 - position) -> usize);
+    write(2, "\n", 1);
     return 0;
 };

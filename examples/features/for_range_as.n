@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> for_range_as
+
 // Range-based for loop with `as` binding.
 dot main() -> sout {
     var sum: int = 0;

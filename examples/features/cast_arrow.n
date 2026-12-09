@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> cast_arrow
+
 dot main() -> sout {
     var x: int = 65;
     var y: i64 = x -> i64;

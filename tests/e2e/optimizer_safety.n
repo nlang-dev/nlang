@@ -1,0 +1,68 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> optimizer_safety
+
+dot outside(value: int, lower: int, upper: int) -> bool {
+    return value > upper || value <= lower;
+};
+
+dot inside(value: int, lower: int, upper: int) -> bool {
+    return value > lower && value <= upper;
+};
+
+dot check_range(value: int, lower: int, upper: int) -> int {
+    var expectedOutside: bool = false;
+    var expectedInside: bool = false;
+    if (value > upper) { expectedOutside = true; };
+    if (value <= lower) { expectedOutside = true; };
+    if (value > lower) { if (value <= upper) { expectedInside = true; }; };
+    if (outside(value, lower, upper) != expectedOutside) { return 1; };
+    if (inside(value, lower, upper) != expectedInside) { return 2; };
+    return 0;
+};
+
+dot read_signed(data: int*, index: int) -> int { return data[index]; };
+dot read_unsigned(data: int*, index: u32) -> int { return data[index]; };
+
+dot main() -> int {
+    var values: int[4];
+    values[0] = 17;
+    values[1] = 23;
+    values[2] = 31;
+    values[3] = 42;
+    var middle: int* = &values[2];
+    if (values[1 < 2] != 23) { return 15; };
+    if (middle[-2] != 17) { return 11; };
+    if (middle[0 - 1] != 23) { return 12; };
+    var characters: char[4];
+    characters[0] = 'a';
+    characters[1] = 'b';
+    characters[2] = 'c';
+    characters[3] = 'd';
+    var character: char* = &characters[2];
+    if ((character + (-1))[0] != 'b') { return 13; };
+    character += -1;
+    if (character[0] != 'b') { return 14; };
+    if (read_signed(middle, -2) != 17) { return 3; };
+    if (read_signed(middle, -1) != 23) { return 4; };
+    if (read_unsigned(&values[0], 3) != 42) { return 5; };
+    var minimum: int = 0 - 2147483647 - 1;
+    var maximum: int = 2147483647;
+    if (check_range(minimum, minimum, maximum) != 0) { return 6; };
+    if (check_range(maximum, minimum, maximum) != 0) { return 7; };
+    if (check_range(minimum, maximum, minimum) != 0) { return 8; };
+    if (check_range(maximum, maximum, minimum) != 0) { return 9; };
+    var lower: int = -3;
+    while (lower <= 3) {
+        var upper: int = -3;
+        while (upper <= 3) {
+            var value: int = -4;
+            while (value <= 4) {
+                if (check_range(value, lower, upper) != 0) { return 10; };
+                value++;
+            };
+            upper++;
+        };
+        lower++;
+    };
+    return 0;
+};

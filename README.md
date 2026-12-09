@@ -33,6 +33,88 @@
    - Флаги
    - Ошибки
 
+## Сборка и платформы
+
+Компилятор и сгенерированные программы поддерживают Windows и Linux на x86-64 и AArch64:
+
+| ОС | Архитектура | `--target` |
+| --- | --- | --- |
+| Windows | x86-64 | `x86_64-pc-windows-msvc` |
+| Windows | AArch64 | `aarch64-pc-windows-msvc` |
+| Linux | x86-64 | `x86_64-unknown-linux-gnu` |
+| Linux | AArch64 | `aarch64-unknown-linux-gnu` |
+
+По умолчанию выбирается платформа, для которой собран сам компилятор. На Windows
+используются `.obj`/`.exe`, на Linux — `.o` и исполняемые файлы без расширения.
+
+Для сборки нужны CMake 3.25+, C++20 и LLVM 18+ с backend-модулями `X86` и `AArch64`.
+LLVM должен соответствовать архитектуре запускаемого компилятора. CMake использует
+локальный LLVM; при его отсутствии `NLANG_FETCH_LLVM=ON` разрешает сборку LLVM из исходников.
+
+Все пресеты используют один каталог `build/` с обычными результатами CMake, без
+подкаталогов по платформам или именам пресетов. При смене генератора или архитектуры
+самого компилятора нужно пересоздать каталог сборки; смена `--target` этого не требует.
+
+### Linux
+
+Установите Clang, Ninja и пакет разработки LLVM вашей системы, затем:
+
+```sh
+bash build.sh debug --test
+# Или напрямую:
+cmake --preset linux-release -DNLANG_FETCH_LLVM=OFF
+cmake --build --preset linux-release --parallel 2
+ctest --preset linux-release
+```
+
+Одинаковые Linux-пресеты подходят для x86-64 и AArch64. Для нестандартной установки
+передайте `-DNLANG_LLVM_ROOT=/path/to/llvm` или `-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm`.
+
+### Windows
+
+Нужны Visual Studio 2022 с C++-инструментами выбранной архитектуры и Windows SDK,
+а также LLVM (`LLVM-C.dll` + `LLVM-C.lib` либо установка с `LLVMConfig.cmake`).
+
+```powershell
+.\build.ps1 -Config debug -Arch x64 -Test
+.\build.ps1 -Config release -Arch arm64
+```
+
+Без `-Arch` скрипт выбирает архитектуру хоста. ARM64-пресеты называются
+`windows-arm64-debug` и `windows-arm64-release`; прежние `debug`/`release` остаются x64.
+Запуск тестов требует возможности исполнять собранные программы на текущем компьютере.
+
+### Компиляция программ
+
+```sh
+build/nlang --run examples/hello.n
+build/nlang --target aarch64-unknown-linux-gnu -c examples/hello.n -o hello-arm64.o
+build/nlang --target x86_64-unknown-linux-gnu -c examples/hello.n -o hello-x64.o
+build/nlang --target aarch64-pc-windows-msvc -c examples/hello.n -o hello-arm64.obj
+```
+
+Генерация объектов для другой платформы не требует её SDK. Для получения исполняемого
+файла нужны подходящий линкер и целевые системные библиотеки/CRT; передавайте их через
+`--cc`, `--link-arg`, `-L` и `-l`. Например, Clang принимает
+`--link-arg "--sysroot=/path/to/sysroot"` и `--link-arg "-fuse-ld=lld"`.
+`--target` передаётся также драйверу линкера. `--run` разрешён только для нативной ОС и архитектуры.
+
+Windows/Linux-реализации находятся в одних и тех же файлах `stdlib/bsc/io.n`,
+`stdlib/bsc/time.n`, `stdlib/bsc/thread.n` и выбираются по целевой ОС, а не по ОС хоста:
+
+```n
+$target("windows")
+@extern("kernel32") { dot Sleep(ms: int) -> void; };
+
+$target("linux")
+@extern { dot getpid() -> int; };
+```
+
+`$target("windows")` и `$target("linux")` применяются к объявлениям, включая
+пространства имён и блоки `@extern`. Неподходящие объявления исключаются при загрузке
+модуля, до семантического анализа и генерации кода. Модули `winapi` и `lxapi` остаются
+явно платформенными. Минимизация PE через `--postprocess` применяется только к Windows x86-64/MSVC.
+
 ## Риторика
 
 ### Смысл и суть

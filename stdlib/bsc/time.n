@@ -1,14 +1,28 @@
-// Basic N standard library: time helpers (WIP).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> time
+
 namespace time {
     @extern {
         dot clock() -> i64;
-        dot Sleep(ms: int) -> void;
     };
 
+    $target("windows")
     @extern("kernel32") {
+        dot Sleep(ms: int) -> void;
         dot GetTickCount64() -> i64;
         dot QueryPerformanceCounter(counter: i64&) -> int;
         dot QueryPerformanceFrequency(freq: i64&) -> int;
+    };
+
+    $target("linux")
+    form Timespec {
+        var seconds: i64, var nanoseconds: i64
+    };
+
+    $target("linux")
+    @extern {
+        dot clock_gettime(clockId: int, value: Timespec&) -> int;
+        dot nanosleep(duration: Timespec&, remaining: char*) -> int;
     };
 
     dot ticks() -> i64 {
@@ -16,11 +30,13 @@ namespace time {
     };
 
     // Wall-clock milliseconds since system start.
+    $target("windows")
     dot ms() -> i64 {
         return GetTickCount64();
     };
 
     // High-resolution microseconds (benchmarks).
+    $target("windows")
     dot now_us() -> i64 {
         var freq: i64 = 0;
         var counter: i64 = 0;
@@ -32,11 +48,35 @@ namespace time {
         return (counter * 1000000) / freq;
     };
 
+    $target("windows")
     dot sleep_ms(ms: int) -> void {
         Sleep(ms);
     };
 
+    $target("linux")
+    dot ms() -> i64 {
+        var value: Timespec;
+        if (clock_gettime(1, &value) != 0) { return 0; };
+        return value.seconds * 1000 + value.nanoseconds / 1000000;
+    };
+
+    $target("linux")
+    dot now_us() -> i64 {
+        var value: Timespec;
+        if (clock_gettime(1, &value) != 0) { return 0; };
+        return value.seconds * 1000000 + value.nanoseconds / 1000;
+    };
+
+    $target("linux")
+    dot sleep_ms(ms: int) -> void {
+        if (ms <= 0) { return; };
+        var duration: Timespec;
+        duration.seconds = (ms -> i64) / 1000;
+        duration.nanoseconds = ((ms -> i64) % 1000) * 1000000;
+        nanosleep(&duration, null);
+    };
+
     dot sleep(ms: int) -> void {
-        Sleep(ms);
+        sleep_ms(ms);
     };
 };

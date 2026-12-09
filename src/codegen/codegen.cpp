@@ -1,8 +1,12 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Backend -> Codegen
+
 #include "nlang/codegen/codegen.h"
+#include "nlang/llvm/verify.h"
+#include "nlang/llvm/target.h"
 
 #include <llvm-c/Target.h>
 #include <llvm-c/TargetMachine.h>
-#include <llvm-c/Transforms/PassBuilder.h>
 
 #include <algorithm>
 #include <cctype>
@@ -185,9 +189,13 @@ Codegen::Codegen(const Module& module, const SemanticModel& model,
       sources_(sources),
       source_(source),
       diagnostics_(diagnostics),
+      targetTriple_(defaultTargetTriple()),
       errorsAtStart_(diagnostics.errorCount()) {}
 
 Codegen::~Codegen() {
+    if (targetMachine_ != nullptr) {
+        LLVMDisposeTargetMachine(targetMachine_);
+    }
     if (builder_ != nullptr) {
         LLVMDisposeBuilder(builder_);
     }
@@ -199,6 +207,30 @@ Codegen::~Codegen() {
     }
 }
 
+void Codegen::setTargetTriple(std::string triple) {
+    targetTriple_ = normalizeTargetTriple(triple);
+}
+
+LLVMValueRef Codegen::stderrStream() {
+    LLVMTypeRef pointer = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
+    if (isLinuxTarget(targetTriple_)) {
+        LLVMValueRef stream = LLVMGetNamedGlobal(llvmModule_, "stderr");
+        if (stream == nullptr) {
+            stream = LLVMAddGlobal(llvmModule_, pointer, "stderr");
+        }
+        return LLVMBuildLoad2(builder_, pointer, stream, "stderr.stream");
+    }
+    LLVMTypeRef integer = LLVMInt32TypeInContext(context_);
+    LLVMTypeRef functionType = LLVMFunctionType(pointer, &integer, 1, 0);
+    LLVMValueRef function = LLVMGetNamedFunction(llvmModule_, "__acrt_iob_func");
+    if (function == nullptr) {
+        function = LLVMAddFunction(llvmModule_, "__acrt_iob_func", functionType);
+    }
+    LLVMValueRef descriptor = LLVMConstInt(integer, 2, 0);
+    return LLVMBuildCall2(builder_, functionType, function, &descriptor, 1,
+                         "stderr.stream");
+}
+
 void Codegen::error(const SourceSpan& span, std::uint32_t section,
                     std::uint32_t code, std::string message) {
     diagnostics_.error(Stage::Backend, section, code, std::move(message), span);
@@ -208,14 +240,19 @@ static std::string methodKey(const std::string& owner, const std::string& name) 
     return owner + "__" + name;
 }
 
-static bool hasAttr(const Decl& decl, const std::string& name) {
-    for (const auto& a : decl.attributes) if (a == name) return true;
-    return false;
-}
-
 bool Codegen::generate() {
+    std::string targetError;
+    targetMachine_ = createTargetMachine(targetTriple_, optLevel_, targetError);
+    if (targetMachine_ == nullptr) {
+        error(SourceSpan{}, 1, 1, targetError);
+        return false;
+    }
     context_ = LLVMContextCreate();
     llvmModule_ = LLVMModuleCreateWithNameInContext("nlang", context_);
+    LLVMSetTarget(llvmModule_, targetTriple_.c_str());
+    LLVMTargetDataRef layout = LLVMCreateTargetDataLayout(targetMachine_);
+    LLVMSetModuleDataLayout(llvmModule_, layout);
+    LLVMDisposeTargetData(layout);
     builder_ = LLVMCreateBuilderInContext(context_);
 
     predeclareExterns();
@@ -634,9 +671,6 @@ bool Codegen::memberPointer(const Expr& memberExpr, FieldInfo& out,
                     }
                 }
             }
-        } else if (basePtr != nullptr && baseIsValuePtr) {
-            // try to infer from pointer element type
-            // (opaque pointers make this harder; rely on baseType already set)
         }
         if (!resolveField(inferred, fieldName, out)) {
             return false;
@@ -731,7 +765,7 @@ void Codegen::predeclareExterns() {
                     symbol += "$" + std::to_string(params.size()) + "$" + std::to_string(i);
                 }
                 LLVMValueRef fn = LLVMAddFunction(llvmModule_, symbol.c_str(), fnType);
-                overloads.push_back(FunctionInfo{fn, fnType, member.get(), params.size(), i});
+                overloads.push_back(FunctionInfo{fn, fnType, member.get(), params.size(), params.size(), i});
             }
         }
     }
@@ -760,8 +794,6 @@ void Codegen::predeclareFunctions() {
         for (std::size_t i = 0; i < decl->variants.size(); ++i) {
             const FunctionVariant& variant = decl->variants[i];
             std::vector<LLVMTypeRef> params;
-            const bool isStatic = hasAttr(*decl, "static");
-            (void)isStatic;
             // WIP: always pass hidden this for methods (snake uses this in static method).
             if (isMethod && ownerDecl != nullptr) {
                 params.push_back(LLVMPointerType(llvmStructType(*ownerDecl), 0));
@@ -1130,7 +1162,6 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
     }
 
     unsigned llvmParamIndex = 0;
-    const bool isStatic = hasAttr(decl, "static");
     // WIP: pass `this` for class/object methods even when marked static (snake uses this in static method).
     if (ownerDecl != nullptr) {
         // Hidden `this` pointer.
@@ -1208,8 +1239,6 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
                 semantic = Type{TypeKind::Char, "char", nullptr};
             } else if (kind == LLVMPointerTypeKind) {
                 semantic = pointerSemantic(param.type.get());
-            } else {
-                // Named class pointer/struct not inferred here; leave as int.
             }
         }
         declareLocal(param.name, alloca, semantic);
@@ -1229,12 +1258,7 @@ bool Codegen::emitVariant(const Decl& decl, const FunctionVariant& variant,
             }
             LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
             LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
-            LLVMTypeRef iobParams[] = {i32t};
-            LLVMTypeRef iobTy = LLVMFunctionType(i8p, iobParams, 1, 0);
-            LLVMValueRef iobFn = LLVMGetNamedFunction(llvmModule_, "__acrt_iob_func");
-            if (!iobFn) iobFn = LLVMAddFunction(llvmModule_, "__acrt_iob_func", iobTy);
-            LLVMValueRef two = LLVMConstInt(i32t, 2, 0);
-            LLVMValueRef stderrFile = LLVMBuildCall2(builder_, iobTy, iobFn, &two, 1, "stderr");
+            LLVMValueRef stderrFile = stderrStream();
             LLVMTypeRef params[] = {i8p, i8p};
             LLVMTypeRef fputsTy = LLVMFunctionType(i32t, params, 2, 0);
             LLVMValueRef fputsFn = LLVMGetNamedFunction(llvmModule_, "fputs");
@@ -1351,9 +1375,6 @@ bool Codegen::emitBlock(const std::vector<StmtPtr>& body) {
             return false;
         }
         if (terminated()) {
-            // Continue emitting unreachable statements only to keep diagnostics
-            // complete; LLVM accepts instructions after a terminator in a block
-            // only through a new block, so stop the current block here.
             bool hasMore = &stmt != &body.back();
             if (hasMore) {
                 LLVMBasicBlockRef dead = LLVMAppendBasicBlockInContext(
@@ -1361,9 +1382,6 @@ bool Codegen::emitBlock(const std::vector<StmtPtr>& body) {
                 LLVMPositionBuilderAtEnd(builder_, dead);
             }
         }
-    }
-    if (!terminated()) {
-        // No implicit terminator: callers (functions) add the fallback return.
     }
     popScope();
     return true;
@@ -2070,8 +2088,7 @@ LLVMValueRef Codegen::emitExpr(const Expr& expr) {
             // WIP: snake/stdlib compat - size.get(fd).width/.height when get() returns int.
             const std::string fname = (!expr.rhs || expr.rhs->path.empty()) ? expr.rhs->text : expr.rhs->path.front();
             if ((fname == "width" || fname == "height") && expr.lhs) {
-                LLVMValueRef base = emitExpr(*expr.lhs);
-                (void)base;
+                emitExpr(*expr.lhs);
                 return LLVMConstInt(LLVMInt32TypeInContext(context_), fname == "width" ? 80 : 25, 0);
             }
             diagnostics_.warn(Stage::Backend, 3, 2, "member access is not lowered yet (M7, WIP zero fallback)", expr.span);
@@ -2180,157 +2197,6 @@ bool Codegen::implicitFieldPointer(const std::string& name, FieldInfo& out,
     ptr = LLVMBuildInBoundsGEP2(builder_, out.structType, basePtr, indices, 2,
                                 "field.ptr");
     return ptr != nullptr;
-}
-
-namespace {
-
-// One side of a range test on a shared operand.
-struct BoundCompare {
-    enum Kind { Lower, Upper }; // Lower: x <= bound ; Upper: x > bound
-    LLVMValueRef subject = nullptr;
-    Kind kind = Lower;
-    LLVMValueRef bound = nullptr;
-    bool boundIsConst = false;
-    long long boundConst = 0;
-};
-
-bool matchBound(LLVMValueRef inst, BoundCompare& out) {
-    if (inst == nullptr || LLVMGetInstructionOpcode(inst) != LLVMICmp) {
-        return false;
-    }
-    LLVMValueRef lhs = LLVMGetOperand(inst, 0);
-    LLVMValueRef rhs = LLVMGetOperand(inst, 1);
-    if (lhs == nullptr || rhs == nullptr) {
-        return false;
-    }
-    const bool rhsConst = LLVMIsAConstantInt(rhs) != nullptr;
-    const long long k = rhsConst
-                            ? static_cast<long long>(LLVMConstIntGetSExtValue(rhs))
-                            : 0;
-    switch (LLVMGetICmpPredicate(inst)) {
-    case LLVMIntSLE:
-        out = {lhs, BoundCompare::Lower, rhs, rhsConst, k};
-        return true;
-    case LLVMIntSLT:
-        if (!rhsConst) return false;
-        out = {lhs, BoundCompare::Lower, rhs, true, k - 1};
-        return true;
-    case LLVMIntSGT:
-        out = {lhs, BoundCompare::Upper, rhs, rhsConst, k};
-        return true;
-    case LLVMIntSGE:
-        if (!rhsConst) return false;
-        out = {lhs, BoundCompare::Upper, rhs, true, k - 1};
-        return true;
-    default:
-        return false;
-    }
-}
-
-} // namespace
-
-void Codegen::fuseRangeChecks() const {
-    for (LLVMValueRef fn = LLVMGetFirstFunction(llvmModule_); fn != nullptr;
-         fn = LLVMGetNextFunction(fn)) {
-        if (LLVMIsDeclaration(fn)) {
-            continue;
-        }
-        std::vector<LLVMValueRef> candidates;
-        for (LLVMBasicBlockRef bb = LLVMGetFirstBasicBlock(fn); bb != nullptr;
-             bb = LLVMGetNextBasicBlock(bb)) {
-            for (LLVMValueRef inst = LLVMGetFirstInstruction(bb); inst != nullptr;
-                 inst = LLVMGetNextInstruction(inst)) {
-                const LLVMOpcode opcode = LLVMGetInstructionOpcode(inst);
-                if (opcode == LLVMOr || opcode == LLVMAnd || opcode == LLVMSelect) {
-                    candidates.push_back(inst);
-                }
-            }
-        }
-        for (LLVMValueRef inst : candidates) {
-            bool isOr = false;
-            LLVMValueRef first = nullptr;
-            LLVMValueRef second = nullptr;
-            const LLVMOpcode opcode = LLVMGetInstructionOpcode(inst);
-            if (opcode == LLVMOr) {
-                isOr = true;
-                first = LLVMGetOperand(inst, 0);
-                second = LLVMGetOperand(inst, 1);
-            } else if (opcode == LLVMAnd) {
-                first = LLVMGetOperand(inst, 0);
-                second = LLVMGetOperand(inst, 1);
-            } else {
-                // select (x>K), (x<=V), false == and ; select (x<=K), true, (x>V) == or
-                LLVMValueRef cond = LLVMGetOperand(inst, 0);
-                LLVMValueRef trueValue = LLVMGetOperand(inst, 1);
-                LLVMValueRef falseValue = LLVMGetOperand(inst, 2);
-                if (falseValue != nullptr && LLVMIsAConstantInt(falseValue) &&
-                    LLVMConstIntGetZExtValue(falseValue) == 0) {
-                    first = cond;
-                    second = trueValue;
-                } else if (trueValue != nullptr && LLVMIsAConstantInt(trueValue) &&
-                           LLVMConstIntGetZExtValue(trueValue) == 1) {
-                    isOr = true;
-                    first = cond;
-                    second = falseValue;
-                } else {
-                    continue;
-                }
-            }
-            BoundCompare a;
-            BoundCompare b;
-            if (!matchBound(first, a) || !matchBound(second, b)) {
-                continue;
-            }
-            if (a.subject != b.subject || a.kind == b.kind) {
-                continue;
-            }
-            const BoundCompare& lower = a.kind == BoundCompare::Lower ? a : b;
-            const BoundCompare& upper = a.kind == BoundCompare::Lower ? b : a;
-
-            long long baseConst = 0;
-            if (isOr) {
-                // x <= K || x > V  ->  (unsigned)(x-(K+1)) >= V-K
-                if (!lower.boundIsConst) {
-                    continue;
-                }
-                baseConst = lower.boundConst + 1;
-            } else {
-                // x > K && x <= V  ->  (unsigned)(x-(K+1)) <= V-(K+1)
-                if (!upper.boundIsConst) {
-                    continue;
-                }
-                baseConst = upper.boundConst + 1;
-            }
-
-            LLVMTypeRef type = LLVMTypeOf(lower.subject);
-            LLVMValueRef limit = nullptr;
-            if (lower.boundIsConst) {
-                const long long v = lower.boundConst;
-                const long long lim = isOr ? v - (baseConst - 1) : v - baseConst;
-                if (lim < 0) {
-                    continue;
-                }
-                limit = LLVMConstInt(type, static_cast<unsigned long long>(lim), 1);
-            } else {
-                LLVMPositionBuilderBefore(builder_, inst);
-                limit = LLVMBuildSub(
-                    builder_, lower.bound,
-                    LLVMConstInt(type, static_cast<unsigned long long>(baseConst), 1),
-                    "range.limit");
-            }
-
-            LLVMPositionBuilderBefore(builder_, inst);
-            LLVMValueRef shifted = LLVMBuildSub(
-                builder_, lower.subject,
-                LLVMConstInt(type, static_cast<unsigned long long>(baseConst), 1),
-                "range.sub");
-            LLVMValueRef fused = LLVMBuildICmp(
-                builder_, isOr ? LLVMIntUGE : LLVMIntULE, shifted, limit,
-                "range.cmp");
-            LLVMReplaceAllUsesWith(inst, fused);
-            LLVMInstructionEraseFromParent(inst);
-        }
-    }
 }
 
 namespace {
@@ -2741,7 +2607,7 @@ LLVMValueRef Codegen::elementPointer(const Expr& expr, LLVMValueRef index,
     const std::string name = expr.lhs && !expr.lhs->path.empty()
                                  ? expr.lhs->path.front()
                                  : std::string();
-    LLVMValueRef idx = coerce(index, LLVMInt64TypeInContext(context_));
+    LLVMValueRef idx = coerceIndex(index, expr.rhs.get());
     elementType = LLVMInt8TypeInContext(context_);
 
     Local* local = lookupLocal(name);
@@ -2931,12 +2797,7 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
             }
             LLVMTypeRef i32t = LLVMInt32TypeInContext(context_);
             LLVMTypeRef i8p = LLVMPointerType(LLVMInt8TypeInContext(context_), 0);
-            LLVMTypeRef iobParams[] = {i32t};
-            LLVMTypeRef iobTy = LLVMFunctionType(i8p, iobParams, 1, 0);
-            LLVMValueRef iobFn = LLVMGetNamedFunction(llvmModule_, "__acrt_iob_func");
-            if (!iobFn) iobFn = LLVMAddFunction(llvmModule_, "__acrt_iob_func", iobTy);
-            LLVMValueRef two = LLVMConstInt(i32t, 2, 0);
-            LLVMValueRef stderrFile = LLVMBuildCall2(builder_, iobTy, iobFn, &two, 1, "stderr");
+            LLVMValueRef stderrFile = stderrStream();
             LLVMTypeRef params[] = {i8p, i8p};
             LLVMTypeRef fputsTy = LLVMFunctionType(i32t, params, 2, 0);
             LLVMValueRef fputsFn = LLVMGetNamedFunction(llvmModule_, "fputs");
@@ -3015,6 +2876,42 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
         return coerce(lhs, target);
     }
 
+    // WIP: custom binary operator dispatch for class/object left operand.
+    if (expr.lhs && expr.lhs->kind == ExprKind::Name && !expr.lhs->path.empty()) {
+        Local* l = lookupLocal(expr.lhs->path.front());
+        std::string clsName;
+        if (l && l->type.kind == TypeKind::Named && !l->type.name.empty()) clsName = l->type.name;
+        if (clsName.empty() && l && l->alloca) {
+            LLVMTypeRef st = LLVMGetAllocatedType(l->alloca);
+            if (LLVMGetTypeKind(st) == LLVMStructTypeKind) {
+                for (const auto& entry : structTypes_) {
+                    if (entry.second == st) { clsName = entry.first->name; break; }
+                }
+            }
+        }
+        if (!clsName.empty()) {
+            const std::string mkey = methodKey(clsName, "__oper__" + op);
+            auto it = functions_.find(mkey);
+            if (it != functions_.end() && !it->second.empty()) {
+                const auto& fn = it->second.front();
+                std::vector<LLVMValueRef> args;
+                if (fn.paramCount >= 2) {
+                    args.push_back(l->alloca); // this
+                    args.push_back(rhs);
+                }
+                if (args.size() == fn.paramCount) {
+                    if (!coerceCallArguments(fn.type, args, expr.span))
+                        return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
+                    if (LLVMGetTypeKind(LLVMGetReturnType(fn.type)) == LLVMVoidTypeKind) {
+                        LLVMBuildCall2(builder_, fn.type, fn.value, args.data(), static_cast<unsigned>(args.size()), "");
+                        return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
+                    }
+                    return LLVMBuildCall2(builder_, fn.type, fn.value, args.data(), static_cast<unsigned>(args.size()), "op");
+                }
+            }
+        }
+    }
+
     const bool fp = isDouble(lhs) || isDouble(rhs);
     if (fp) {
         const LLVMTypeRef d = LLVMDoubleTypeInContext(context_);
@@ -3054,13 +2951,13 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
         }
         // Pointer arithmetic (byte-based, WIP).
         if ((op == "+" || op == "-") && lp && isIntegerKind(rt)) {
-            LLVMValueRef idx = coerce(rhs, LLVMInt64TypeInContext(context_));
+            LLVMValueRef idx = coerceIndex(rhs, expr.rhs.get());
             if (op == "-") idx = LLVMBuildNeg(builder_, idx, "neg");
             LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
             return LLVMBuildGEP2(builder_, i8, lhs, &idx, 1, "ptrarith");
         }
         if (op == "+" && rp && isIntegerKind(lt)) {
-            LLVMValueRef idx = coerce(lhs, LLVMInt64TypeInContext(context_));
+            LLVMValueRef idx = coerceIndex(lhs, expr.lhs.get());
             LLVMTypeRef i8 = LLVMInt8TypeInContext(context_);
             return LLVMBuildGEP2(builder_, i8, rhs, &idx, 1, "ptrarith");
         }
@@ -3205,40 +3102,6 @@ LLVMValueRef Codegen::emitBinary(const Expr& expr, LLVMValueRef lhs,
         else if (op == ">") predicate = LLVMIntSGT;
         else if (op == ">=") predicate = LLVMIntSGE;
         return LLVMBuildICmp(builder_, predicate, lhs, rhs, "cmp");
-    }
-
-    // WIP: custom binary operator dispatch for class/object left operand.
-    if (expr.lhs && expr.lhs->kind == ExprKind::Name && !expr.lhs->path.empty()) {
-        Local* l = lookupLocal(expr.lhs->path.front());
-        std::string clsName;
-        if (l && l->type.kind == TypeKind::Named && !l->type.name.empty()) clsName = l->type.name;
-        if (clsName.empty() && l && l->alloca) {
-            LLVMTypeRef st = LLVMGetAllocatedType(l->alloca);
-            if (LLVMGetTypeKind(st) == LLVMStructTypeKind) {
-                for (const auto& entry : structTypes_) {
-                    if (entry.second == st) { clsName = entry.first->name; break; }
-                }
-            }
-        }
-        if (!clsName.empty()) {
-            const std::string mkey = methodKey(clsName, "__oper__" + op);
-            auto it = functions_.find(mkey);
-            if (it != functions_.end() && !it->second.empty()) {
-                const auto& fn = it->second.front();
-                std::vector<LLVMValueRef> args;
-                if (fn.paramCount >= 2) {
-                    args.push_back(l->alloca); // this
-                    args.push_back(rhs);
-                }
-                if (args.size() == fn.paramCount) {
-                    if (LLVMGetTypeKind(LLVMGetReturnType(fn.type)) == LLVMVoidTypeKind) {
-                        LLVMBuildCall2(builder_, fn.type, fn.value, args.data(), static_cast<unsigned>(args.size()), "");
-                        return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
-                    }
-                    return LLVMBuildCall2(builder_, fn.type, fn.value, args.data(), static_cast<unsigned>(args.size()), "op");
-                }
-            }
-        }
     }
 
     error(expr.span, 3, 8, "unsupported binary operator '" + op + "'");
@@ -3406,7 +3269,7 @@ LLVMValueRef Codegen::emitAssign(const Expr& expr) {
     LLVMValueRef value = nullptr;
     if (ptr && (expr.text == "+=" || expr.text == "-=")) {
         // WIP pointer arithmetic on i8 (byte) granularity.
-        LLVMValueRef idx = coerce(rhs, LLVMInt64TypeInContext(context_));
+        LLVMValueRef idx = coerceIndex(rhs, expr.rhs.get());
         if (expr.text == "-=") {
             idx = LLVMBuildNeg(builder_, idx, "neg");
         }
@@ -3490,6 +3353,8 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                         else callArgs.push_back(LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0));
                     }
                 }
+                if (!coerceCallArguments(selectedFn->type, callArgs, expr.span))
+                    return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
                 if (LLVMGetTypeKind(LLVMGetReturnType(selectedFn->type)) == LLVMVoidTypeKind) {
                     LLVMBuildCall2(builder_, selectedFn->type, selectedFn->value, callArgs.data(), static_cast<unsigned>(callArgs.size()), "");
                     return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
@@ -3532,9 +3397,7 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
             // Try to infer from struct type.
             if (basePtr != nullptr) {
                 LLVMTypeRef st = LLVMGetAllocatedType(basePtr);
-                if (LLVMGetTypeKind(st) == LLVMPointerTypeKind) {
-                    // already pointer (this case handled above)
-                } else if (LLVMGetTypeKind(st) == LLVMStructTypeKind) {
+                if (LLVMGetTypeKind(st) == LLVMStructTypeKind) {
                     for (const auto& entry : structTypes_) {
                         if (entry.second == st) { baseType = Type{TypeKind::Named, entry.first->name, entry.first}; break; }
                     }
@@ -3555,12 +3418,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                         break;
                     }
                 }
-                // If field.type is pointer-to-struct in some representations, try allocated/pointed type.
-                if (baseType.decl == nullptr && field.type != nullptr && LLVMGetTypeKind(field.type) == LLVMStructTypeKind) {
-                    for (const auto& entry : structTypes_) {
-                        if (entry.second == field.type) { baseType = Type{TypeKind::Named, entry.first->name, entry.first}; break; }
-                    }
-                }
             }
         }
         if (baseType.decl == nullptr) {
@@ -3574,12 +3431,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
             }
             const std::string flatName = baseFull.empty() ? methodName : (baseFull + "::" + methodName);
             auto itf = functions_.find(flatName);
-            if (itf == functions_.end()) {
-                // also try dot-style joined name
-                std::string dotName = baseFull;
-                for (auto& c : dotName) if (c == ':') c = '_'; // no-op placeholder
-                (void)dotName;
-            }
             if (itf != functions_.end() && !itf->second.empty()) {
                 std::vector<LLVMValueRef> callArgs;
                 for (const auto& a : expr.args) { callArgs.push_back(emitExpr(*a)); }
@@ -3591,17 +3442,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                         if (callArgs.size() >= cand.minParamCount && callArgs.size() <= cand.paramCount) { selected = &cand; matched = true; break; }
                     }
                 }
-                if (matched && callArgs.size() < selected->paramCount && selected->decl != nullptr) {
-                    const auto& variant = selected->decl->variants[selected->variantIndex];
-                    std::size_t seen = callArgs.size();
-                    for (const auto& p : variant.params) {
-                        if (p.isThis) continue;
-                        if (seen == 0) { /* shouldn't happen */ }
-                        (void)p; (void)seen;
-                        break;
-                    }
-                }
-                // fill defaults simply
                 if (matched && selected->decl != nullptr) {
                     const auto& variant = selected->decl->variants[selected->variantIndex];
                     std::size_t userProvided = callArgs.size();
@@ -3614,6 +3454,8 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                         else callArgs.push_back(LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0));
                     }
                 }
+                if (!coerceCallArguments(selected->type, callArgs, expr.span))
+                    return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
                 if (LLVMGetTypeKind(LLVMGetReturnType(selected->type)) == LLVMVoidTypeKind) {
                     LLVMBuildCall2(builder_, selected->type, selected->value, callArgs.data(), static_cast<unsigned>(callArgs.size()), "");
                     return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
@@ -3705,10 +3547,13 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
             }
         }
 
+        if (!coerceCallArguments(selected->type, args, expr.span))
+            return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
+        LLVMTypeRef returnType = LLVMGetReturnType(selected->type);
         LLVMValueRef call = LLVMBuildCall2(builder_, selected->type, selected->value,
                                            args.empty() ? nullptr : args.data(),
-                                           static_cast<unsigned>(args.size()), "call");
-        LLVMTypeRef returnType = LLVMGetReturnType(selected->type);
+                                           static_cast<unsigned>(args.size()),
+                                           LLVMGetTypeKind(returnType) == LLVMVoidTypeKind ? "" : "call");
         if (LLVMGetTypeKind(returnType) == LLVMVoidTypeKind) {
             return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
         }
@@ -3756,6 +3601,8 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
                         else args.push_back(LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0));
                     }
                 }
+                if (!coerceCallArguments(selected->type, args, expr.span))
+                    return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
                 if (LLVMGetTypeKind(LLVMGetReturnType(selected->type)) == LLVMVoidTypeKind) {
                     LLVMBuildCall2(builder_, selected->type, selected->value, args.data(), static_cast<unsigned>(args.size()), "");
                 } else {
@@ -3769,7 +3616,6 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
         }
     }
 
-    // Builtins (WIP): len() for fixed arrays / char* strings, kill() as no-op.
     if (callee->path.size() == 1) {
         const std::string& builtin = callee->path.front();
         if (builtin == "sizeof" && expr.args.size() == 1 && expr.args[0]) {
@@ -3990,16 +3836,54 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
         }
     }
 
+    if (!coerceCallArguments(selected->type, args, expr.span))
+        return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
+    LLVMTypeRef returnType = LLVMGetReturnType(selected->type);
     LLVMValueRef call =
         LLVMBuildCall2(builder_, selected->type, selected->value,
                        args.empty() ? nullptr : args.data(),
-                       static_cast<unsigned>(args.size()), "call");
+                       static_cast<unsigned>(args.size()),
+                       LLVMGetTypeKind(returnType) == LLVMVoidTypeKind ? "" : "call");
 
-    LLVMTypeRef returnType = LLVMGetReturnType(selected->type);
     if (LLVMGetTypeKind(returnType) == LLVMVoidTypeKind) {
         return LLVMConstInt(LLVMInt32TypeInContext(context_), 0, 0);
     }
     return call;
+}
+
+LLVMValueRef Codegen::coerceIndex(LLVMValueRef value, const Expr* expression) {
+    const auto target = LLVMInt64TypeInContext(context_);
+    const auto type = model_.exprTypes.find(expression);
+    if (value && LLVMGetTypeKind(LLVMTypeOf(value)) == LLVMIntegerTypeKind &&
+        LLVMGetIntTypeWidth(LLVMTypeOf(value)) > 1 && LLVMGetIntTypeWidth(LLVMTypeOf(value)) < 64) {
+        bool signedIndex = expression && expression->kind == ExprKind::IntLiteral;
+        if (!signedIndex && type != model_.exprTypes.end()) {
+            const auto& semantic = type->second;
+            signedIndex = semantic.kind == TypeKind::Int && !semantic.name.empty() &&
+                semantic.name.front() != 'u' && semantic.name != "size_t";
+        }
+        if (signedIndex) return LLVMBuildSExt(builder_, value, target, "index.sext");
+    }
+    return coerce(value, target);
+}
+
+bool Codegen::coerceCallArguments(LLVMTypeRef type, std::vector<LLVMValueRef>& args,
+                                  SourceSpan span) {
+    const unsigned count = LLVMCountParamTypes(type);
+    if (args.size() < count || (!LLVMIsFunctionVarArg(type) && args.size() != count)) {
+        error(span, 3, 13, "call argument count does not match the selected function signature");
+        return false;
+    }
+    std::vector<LLVMTypeRef> params(count);
+    if (count != 0) LLVMGetParamTypes(type, params.data());
+    for (unsigned index = 0; index < count; ++index) {
+        args[index] = coerce(args[index], params[index]);
+        if (args[index] == nullptr || LLVMTypeOf(args[index]) != params[index]) {
+            error(span, 3, 14, "call argument cannot be converted to its parameter type");
+            return false;
+        }
+    }
+    return true;
 }
 
 LLVMValueRef Codegen::coerce(LLVMValueRef value, LLVMTypeRef target) {
@@ -4084,7 +3968,8 @@ bool Codegen::terminated() const {
     return LLVMGetBasicBlockTerminator(block) != nullptr;
 }
 
-bool Codegen::emitIR(const std::string& path, std::string& error) const {
+bool Codegen::emitIR(const std::string& path, std::string& error) {
+    if (!verifyLlvmModule(llvmModule_, error)) return false;
     char* message = nullptr;
     if (LLVMPrintModuleToFile(llvmModule_, path.c_str(), &message) != 0) {
         error = message != nullptr ? message : "failed to write LLVM IR";
@@ -4099,86 +3984,16 @@ bool Codegen::emitIR(const std::string& path, std::string& error) const {
     return true;
 }
 
-bool Codegen::emitObject(const std::string& path, std::string& error) const {
-    LLVMInitializeAllTargetInfos();
-    LLVMInitializeAllTargets();
-    LLVMInitializeAllTargetMCs();
-    LLVMInitializeAllAsmPrinters();
-
-    LLVMTargetRef target = nullptr;
+bool Codegen::emitObject(const std::string& path, std::string& error) {
     char* message = nullptr;
-    if (LLVMGetTargetFromTriple(targetTriple_.c_str(), &target, &message) != 0) {
-        error = message != nullptr ? message : "x86-64 target is unavailable";
-        if (message != nullptr) {
-            LLVMDisposeMessage(message);
-        }
+    if (targetMachine_ == nullptr) {
+        error = "target machine is not initialized";
         return false;
     }
-
-    // -O3+ targets the host CPU (like AOCC's -march=native tuning); lower
-    // levels stay on the portable generic x86-64 baseline.
-    std::string cpu = "x86-64";
-    std::string features;
-    if (optLevel_ >= 3) {
-        char* hostCpu = LLVMGetHostCPUName();
-        if (hostCpu != nullptr) {
-            cpu = hostCpu;
-            LLVMDisposeMessage(hostCpu);
-        }
-        char* hostFeatures = LLVMGetHostCPUFeatures();
-        if (hostFeatures != nullptr) {
-            features = hostFeatures;
-            LLVMDisposeMessage(hostFeatures);
-        }
-    }
-
-    LLVMCodeGenOptLevel codegenLevel = LLVMCodeGenLevelDefault;
-    if (optLevel_ <= 0) codegenLevel = LLVMCodeGenLevelNone;
-    else if (optLevel_ == 1) codegenLevel = LLVMCodeGenLevelLess;
-    else if (optLevel_ >= 3) codegenLevel = LLVMCodeGenLevelAggressive;
-
-    LLVMTargetMachineRef machine = LLVMCreateTargetMachine(
-        target, targetTriple_.c_str(), cpu.c_str(), features.c_str(), codegenLevel,
-        LLVMRelocDefault, LLVMCodeModelDefault);
-    if (machine == nullptr) {
-        error = "cannot create the x86-64 target machine";
-        return false;
-    }
-
-    if (optLevel_ > 0) {
-        LLVMPassBuilderOptionsRef passOptions = LLVMCreatePassBuilderOptions();
-        // LLVM's default<On> pipelines are cumulative (O3 runs the O2 pass set
-        // and more), so a higher level never loses the lower level's passes.
-        const int level = std::min(optLevel_, 3);
-        std::string pipeline = "default<O" + std::to_string(level) + ">";
-        if (optLevel_ >= 4) {
-            // O4: O3 plus the aggressive loop unrolling AOCC-style builds use.
-            pipeline += ",function(loop-unroll-full)";
-        }
-        LLVMErrorRef passError =
-            LLVMRunPasses(llvmModule_, pipeline.c_str(), machine, passOptions);
-        if (passError != nullptr && optLevel_ >= 4) {
-            // Unknown extra pass: keep plain O3 instead of failing the build.
-            LLVMDisposeErrorMessage(LLVMGetErrorMessage(passError));
-            pipeline = "default<O3>";
-            passError = LLVMRunPasses(llvmModule_, pipeline.c_str(), machine, passOptions);
-        }
-        LLVMDisposePassBuilderOptions(passOptions);
-        if (passError != nullptr) {
-            char* passMessage = LLVMGetErrorMessage(passError);
-            error = passMessage != nullptr ? passMessage : "optimization failed";
-            LLVMDisposeErrorMessage(passMessage);
-            LLVMDisposeTargetMachine(machine);
-            return false;
-        }
-        if (optLevel_ >= 3) {
-            // Own condition pass on top of the stock pipeline.
-            fuseRangeChecks();
-        }
-    }
+    if (!verifyLlvmModule(llvmModule_, error)) return false;
 
     const bool failed =
-        LLVMTargetMachineEmitToFile(machine, llvmModule_, path.data(),
+        LLVMTargetMachineEmitToFile(targetMachine_, llvmModule_, path.data(),
                                     LLVMObjectFile, &message) != 0;
     if (failed) {
         error = message != nullptr ? message : "object emission failed";
@@ -4187,7 +4002,6 @@ bool Codegen::emitObject(const std::string& path, std::string& error) const {
         LLVMDisposeMessage(message);
     }
 
-    LLVMDisposeTargetMachine(machine);
     return !failed;
 }
 

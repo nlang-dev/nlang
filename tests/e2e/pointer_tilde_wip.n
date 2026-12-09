@@ -1,4 +1,7 @@
-﻿dot main() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> pointer_tilde_wip
+
+dot main() -> int {
     var x: int = 5;
     var p: int~ = &x;
     if (p[0] != 5) { return 1; };

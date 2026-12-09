@@ -1,0 +1,9 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> dynamic_bounds -> N
+
+dot opaque(value: int) -> int { return value; };
+dot main() -> int {
+    var data: int[4];
+    data[0] = 1;
+    return data[opaque(4)];
+};

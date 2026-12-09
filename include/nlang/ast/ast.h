@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> AST
+
 #pragma once
 
 #include "nlang/common/source.h"

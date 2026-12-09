@@ -1,4 +1,6 @@
-// Basic N standard library: async helpers (placeholder runtime).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> async
+
 namespace async {
     dot pending() -> int {
         return 0;

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_hmath
+
 const local var {
     hmath = @add("bsc/hmath.n")
 };

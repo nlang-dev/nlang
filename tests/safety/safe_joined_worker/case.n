@@ -1,0 +1,19 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> safe_joined_worker -> N
+
+@extern {
+    dot pthread_create(thread: usize*, attr: char*, entry: char*, data: int*) -> int;
+    dot pthread_join(thread: usize, result: char*) -> int;
+    dot abort() -> void;
+};
+dot worker(data: int*) -> int* {
+    var observed: int = data[0];
+    return null;
+};
+dot main() -> int {
+    var value: int = 7;
+    var thread: usize;
+    if (pthread_create(&thread, null, worker, &value) != 0) { abort(); };
+    if (pthread_join(thread, null) != 0) { abort(); };
+    return 0;
+};

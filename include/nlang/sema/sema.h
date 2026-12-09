@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Analyzer
+
 #pragma once
 
 #include "nlang/ast/ast.h"
@@ -58,6 +61,7 @@ struct Symbol {
     Type type;
     const Decl* decl = nullptr;
     bool isConst = false;
+    const TypeNode* typeNode = nullptr;
 };
 
 struct SemanticModel {
@@ -70,6 +74,7 @@ struct SemanticModel {
 
     // All declared functions by name (variants are in Decl::variants).
     std::unordered_map<std::string, std::vector<const Decl*>> functions;
+    std::unordered_map<const VarItem*, std::vector<const Symbol*>> variables;
 };
 
 class Analyzer {
@@ -77,7 +82,7 @@ public:
     Analyzer(const Module& module, const SourceManager& sources, SourceId source,
              Diagnostics& diagnostics);
 
-    // Runs name resolution and ForwardCheck. Returns true when no new errors
+    // Runs name resolution and type checking. Returns true when no new errors
     // were reported.
     bool analyze();
 
@@ -101,7 +106,6 @@ private:
     void checkFunction(Scope* scope, const Decl& decl);
     void checkClass(Scope* scope, const Decl& decl);
     void checkVarDecl(Scope* scope, const Decl& decl);
-    void checkExtern(Scope* scope, const Decl& decl);
 
     void checkBlock(Scope* scope, const std::vector<StmtPtr>& body);
     void checkStmt(Scope* scope, const Stmt& stmt);

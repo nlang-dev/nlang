@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> MIR
+
 #include "nlang/mir/mir.h"
 
 #include <cmath>
@@ -64,20 +67,6 @@ bool boolValue(const Expr& expr, bool& out) {
     out = expr.text == "true";
     return true;
 }
-
-bool isLiteral(const Expr& expr) {
-    switch (expr.kind) {
-    case ExprKind::IntLiteral:
-    case ExprKind::FloatLiteral:
-    case ExprKind::BoolLiteral:
-    case ExprKind::CharLiteral:
-        return true;
-    default:
-        return false;
-    }
-}
-
-void foldExpr(ExprPtr& expr, MirStats& stats);
 
 void foldExpr(ExprPtr& expr, MirStats& stats) {
     if (!expr) {

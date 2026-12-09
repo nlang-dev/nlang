@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> kill_noop
+
 // kill() is parsed as a statement (no-op in this form).
 dot main() -> sout {
     var x: int = 1;

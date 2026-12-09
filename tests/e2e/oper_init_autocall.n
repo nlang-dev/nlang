@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> oper_init_autocall
+
 unstable class Counter {
     public {
         var v: int;

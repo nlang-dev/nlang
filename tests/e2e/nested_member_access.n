@@ -1,4 +1,7 @@
-﻿class Inner { public var height: int = 0; };
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> nested_member_access
+
+class Inner { public var height: int = 0; };
 class Outer {
     public var inner: instance @ Inner = Inner;
     public dot setH(v: int) -> int { this=>inner.height = v; return 0; };

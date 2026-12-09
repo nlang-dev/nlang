@@ -1,4 +1,7 @@
-﻿$Full() dot foo(x: int) -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> decl_decorator_wip
+
+$Full() dot foo(x: int) -> int {
     return x + 1;
 };
 

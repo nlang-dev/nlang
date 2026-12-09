@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> empty_brackets_null
+
 dot main() -> sout {
     var p: char* = [];
     if (p == 0) { return 0; };

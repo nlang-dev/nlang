@@ -1,15 +1,34 @@
-// Minimal WinNT thread bindings (WIP).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> thread
+
+$target("linux")
+@add("bsc/time.n");
+
 namespace thread {
+    $target("windows")
     @extern("kernel32") {
         dot Sleep(ms: int) -> void;
         dot GetCurrentThreadId() -> int;
     };
 
+    $target("linux")
+    @extern {
+        dot gettid() -> int;
+    };
+
+    $target("windows")
     dot sleep_ms(ms: int) -> void {
         Sleep(ms);
     };
 
+    $target("windows")
     dot current_id() -> int {
         return GetCurrentThreadId();
     };
+
+    $target("linux")
+    dot sleep_ms(ms: int) -> void { time::sleep_ms(ms); };
+
+    $target("linux")
+    dot current_id() -> int { return gettid(); };
 };

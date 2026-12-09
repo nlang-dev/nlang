@@ -1,4 +1,6 @@
-// Basic N standard library: big-data/buffer index helpers.
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> bdata
+
 namespace bdata {
     dot offset(index: int, item_size: int) -> int {
         return index * item_size;

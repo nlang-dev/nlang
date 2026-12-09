@@ -1,4 +1,7 @@
-﻿dot foo() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> local_const_cross_fn_wip
+
+dot foo() -> int {
     if (MAX_CELLS > 10) { return 1; };
     return 0;
 };

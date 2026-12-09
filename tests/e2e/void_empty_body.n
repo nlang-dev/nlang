@@ -1,4 +1,7 @@
-﻿dot noop() -> void {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> void_empty_body
+
+dot noop() -> void {
 };
 dot store(v: int) -> void {
     noop();

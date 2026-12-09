@@ -1,4 +1,7 @@
-﻿dot main() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> range_for_exclusive_wip
+
+dot main() -> int {
     var sum: int = 0;
     var n: int = 5;
     for (0...<n as i) {

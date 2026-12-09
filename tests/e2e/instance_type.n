@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> instance_type
+
 class B { public { var x: int; dot init() -> void { this.x = 3; }; }; };
 dot main() -> sout {
     var b: instance @ B;

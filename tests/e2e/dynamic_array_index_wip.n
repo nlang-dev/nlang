@@ -1,4 +1,7 @@
-﻿dot main() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> dynamic_array_index_wip
+
+dot main() -> int {
     var arr: int[3] = [7, 8, 9];
     var dyn: int* = &arr[0];
     if (dyn[1] != 8) { return 2; };

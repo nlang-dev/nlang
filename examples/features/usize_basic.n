@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> usize_basic
+
 // Basic usize example.
 dot main() -> sout {
     var n: usize = 4;

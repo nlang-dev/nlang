@@ -1,4 +1,7 @@
-﻿@del("n/types.n");
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> nlib_del
+
+@del("n/types.n");
 dot main() -> int {
     return TYPE_INT_BITS;
 };

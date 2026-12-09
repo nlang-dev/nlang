@@ -1,4 +1,6 @@
-// Memory helpers (nlib).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> n -> memory
+
 @extern {
     dot free(ptr: char*) -> void;
 };

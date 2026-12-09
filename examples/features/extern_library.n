@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> extern_library
+
 // @extern("library") syntax and linker library propagation.
 @extern("kernel32") {
     dot ExitProcess(code: int) -> void;

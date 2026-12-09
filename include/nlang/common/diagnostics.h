@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Common -> Diagnostics
+
 #pragma once
 
 #include "nlang/common/source.h"
@@ -9,9 +12,6 @@
 
 namespace nlang {
 
-// The first number in an error id is the pipeline stage, matching the README:
-//   1 - lexer, 2 - parser, 3 - semantic analysis, 4 - ForwardCheck,
-//   5 - backend, 6 - driver.
 enum class Stage : std::uint32_t {
     Lexer = 1,
     Parser = 2,
@@ -19,6 +19,7 @@ enum class Stage : std::uint32_t {
     ForwardCheck = 4,
     Backend = 5,
     Driver = 6,
+    ACEC = 7,
 };
 
 const char* stageName(Stage stage);
@@ -44,7 +45,6 @@ public:
     std::size_t warningCount() const { return warningCount_; }
     const std::vector<Diagnostic>& all() const { return diagnostics_; }
 
-    // Prints all diagnostics with the README-style caret output.
     void printAll(std::FILE* out, const SourceManager& sources) const;
 
 private:

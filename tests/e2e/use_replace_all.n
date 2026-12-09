@@ -1,4 +1,7 @@
-﻿// @!use Replace-All: replace earlier context selection.
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> use_replace_all
+
+// @!use Replace-All: replace earlier context selection.
 @use(io);
 @!use(math);
 

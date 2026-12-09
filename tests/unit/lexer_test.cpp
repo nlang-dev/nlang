@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Unit -> lexer_test
+
 #include "nlang/common/diagnostics.h"
 #include "nlang/common/source.h"
 #include "nlang/lexer/lexer.h"

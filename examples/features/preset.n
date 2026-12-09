@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> preset
+
 // @preset accepted; preset add intent for include-like files.
 @preset("add");
 

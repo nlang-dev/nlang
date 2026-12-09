@@ -1,4 +1,7 @@
-﻿dot getPos(int x, int y) -> {pos: int | error: int}: uobj {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> named_return_uobj_wip
+
+dot getPos(int x, int y) -> {pos: int | error: int}: uobj {
     if (x <= 0) { error = 1; return; };
     pos = x + y;
     error = 0;

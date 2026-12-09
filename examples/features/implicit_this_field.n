@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> implicit_this_field
+
 class Widget {
     public {
         var field: int;

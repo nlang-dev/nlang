@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Lexer -> Token
+
 #pragma once
 
 #include "nlang/common/source.h"

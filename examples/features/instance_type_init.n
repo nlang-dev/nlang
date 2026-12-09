@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> instance_type_init
+
 unstable class Counter {
     public {
         var v: int;

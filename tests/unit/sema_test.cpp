@@ -1,9 +1,13 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Unit -> sema_test
+
 #include "nlang/ast/ast.h"
 #include "nlang/common/diagnostics.h"
 #include "nlang/common/source.h"
 #include "nlang/lexer/lexer.h"
 #include "nlang/parser/parser.h"
 #include "nlang/sema/sema.h"
+#include "nlang/sema/forward_check.h"
 
 #include <cstdio>
 #include <memory>
@@ -49,6 +53,8 @@ struct Fixture {
         module = parser.parseModule();
         analyzer = std::make_unique<nlang::Analyzer>(module, sources, id, diagnostics);
         ok = analyzer->analyze();
+        if (ok) nlang::runForwardChecks(module, analyzer->model(), diagnostics);
+        ok = ok && !diagnostics.hasErrors();
     }
 
     const nlang::SemanticModel& model() const { return analyzer->model(); }
@@ -224,6 +230,234 @@ void testDistinctIntegerWidths() {
     CHECK(!intNot64.ok);
 }
 
+void testForwardMemoryChecks() {
+    Fixture nullAccess("dot main() -> int { var ptr: int* = null; return ptr[0]; };");
+    CHECK(!nullAccess.ok);
+    CHECK(nullAccess.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 1));
+
+    Fixture bound("dot main() -> int { var values: int[4]; return values[4]; };");
+    CHECK(!bound.ok);
+    CHECK(bound.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 5));
+
+    Fixture writtenBound("dot main() -> int { var values: int[4]; values[0] = 1; return values[4]; };");
+    CHECK(!writtenBound.ok);
+    CHECK(writtenBound.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 5));
+
+    Fixture writtenAlias("dot main() -> int { var values: int[4]; var alias: int* = values; values[0] = 1; return alias[4]; };");
+    CHECK(!writtenAlias.ok);
+    CHECK(writtenAlias.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 5));
+
+    Fixture negative("dot main() -> int { var values: int[4]; return values[-1]; };");
+    CHECK(!negative.ok);
+    CHECK(negative.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 5));
+
+    Fixture prefix(R"(dot main() -> int { var values: int[2]; var index: int = 2;
+        --index; return values[index]; };)");
+    CHECK(prefix.ok);
+
+    Fixture zeroArray("dot main() -> int { var values: int[0][4]; return 0; };");
+    CHECK(zeroArray.ok);
+
+    Fixture valid("dot main() -> int { var values: int[4]; values[3] = 1; return values[3]; };");
+    CHECK(valid.ok);
+    CHECK(valid.diagnostics.warningCount() == 0);
+
+    Fixture stackFree(R"(@extern { dot free(ptr: int*) -> void; };
+        dot main() -> int { var value: int = 3; free(&value); return 0; };)");
+    CHECK(!stackFree.ok);
+    CHECK(stackFree.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 3));
+
+    Fixture escape("dot escape() -> int* { var value: int = 3; return &value; };");
+    CHECK(!escape.ok);
+    CHECK(escape.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 6));
+
+    Fixture scoped(R"(dot main() -> int {
+        var ptr: int*; { var value: int = 3; ptr = &value; }; return ptr[0]; };)");
+    CHECK(!scoped.ok);
+    CHECK(scoped.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 2));
+}
+
+void testForwardReallocAndReachability() {
+    Fixture unreachable(R"(dot main() -> int { var data: int* = null;
+        if (data != null) { return data[100]; }; return 0; };)");
+    CHECK(unreachable.ok);
+    CHECK(!unreachable.diagnostics.hasErrors());
+
+    const std::string declarations = R"(@extern {
+        dot malloc(size: usize) -> int*;
+        dot realloc(data: int*, size: usize) -> int*;
+        dot free(data: int*) -> void;
+    };)";
+    Fixture oldAlias(declarations + R"(dot main() -> int {
+        var data: int* = malloc(16); var alias: int* = data;
+        var replacement: int* = realloc(data, 32); return alias[0]; };)");
+    CHECK(oldAlias.ok);
+    CHECK(oldAlias.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 7));
+
+    Fixture stack(declarations + R"(dot main() -> int {
+        var value: int = 1; var replacement: int* = realloc(&value, 32); return 0; };)");
+    CHECK(!stack.ok);
+    CHECK(stack.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 3));
+}
+
+void testForwardAllocationAliases() {
+    const std::string declarations = R"(@extern {
+        dot malloc(size: usize) -> int*;
+        dot free(ptr: int*) -> void;
+        dot mutate(ptr: int**) -> void;
+    };)";
+    Fixture freed(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16); var alias: int* = ptr;
+        free(ptr); return alias[0]; };)");
+    CHECK(!freed.ok);
+    CHECK(freed.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 2));
+
+    Fixture twice(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16); if (ptr == null) { return 0; };
+        var alias: int* = ptr; free(ptr); free(alias); return 0; };)");
+    CHECK(!twice.ok);
+    CHECK(twice.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 4));
+
+    Fixture interior(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16); free(&ptr[1]); return 0; };)");
+    CHECK(!interior.ok);
+    CHECK(interior.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 3));
+
+    Fixture heapBounds(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16); return ptr[4]; };)");
+    CHECK(!heapBounds.ok);
+    CHECK(heapBounds.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 5));
+
+    Fixture nullFree(declarations + R"(dot main() -> int {
+        var ptr: int* = null; free(ptr); free(ptr); return 0; };)");
+    CHECK(nullFree.ok);
+    CHECK(nullFree.diagnostics.warningCount() == 0);
+
+    Fixture guarded(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16); if (ptr == null) { return 0; };
+        ptr[3] = 7; free(ptr); return 0; };)");
+    CHECK(guarded.ok);
+    CHECK(guarded.diagnostics.warningCount() == 0);
+
+    Fixture refreshed(declarations + R"(dot main() -> int {
+        var ptr: int* = null; mutate(&ptr); return ptr[0]; };)");
+    CHECK(refreshed.ok);
+    CHECK(!refreshed.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 1));
+
+    Fixture shadow(declarations + R"(dot main() -> int {
+        var ptr: int* = malloc(16);
+        { var ptr: int* = null; free(ptr); };
+        ptr[0] = 7; free(ptr); return 0; };)");
+    CHECK(shadow.ok);
+    CHECK(shadow.diagnostics.warningCount() == 0);
+}
+
+void testForwardControlFlow() {
+    Fixture branch(R"(dot run(flag: int) -> int {
+        var ptr: int* = null;
+        if (flag) { var value: int = 3; ptr = &value; };
+        return 0;
+    };)");
+    CHECK(branch.ok);
+
+    Fixture guard(R"(dot run(ptr: int*) -> int {
+        if (ptr == null) { return 0; }; return ptr[0]; };)");
+    CHECK(guard.ok);
+    CHECK(guard.diagnostics.warningCount() == 0);
+
+    Fixture nullBranch(R"(dot run(ptr: int*) -> int {
+        if (ptr == null) { return ptr[0]; }; return 0; };)");
+    CHECK(!nullBranch.ok);
+    CHECK(nullBranch.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 1));
+
+    Fixture shortCircuit(R"(dot main() -> int {
+        var ptr: int* = null; if (ptr != null && ptr[0] == 3) { return 1; }; return 0; };)");
+    CHECK(shortCircuit.ok);
+    CHECK(shortCircuit.diagnostics.warningCount() == 0);
+
+    Fixture unreachable(R"(dot main() -> int {
+        var ptr: int* = null; if (false) { return ptr[0]; }; return 0; };)");
+    CHECK(unreachable.ok);
+
+    Fixture conditionalFree(R"(@extern { dot malloc(size: usize) -> int*; dot free(ptr: int*) -> void; };
+        dot run(flag: int) -> int { var ptr: int* = malloc(16);
+        if (flag) { free(ptr); }; return ptr[0]; };)");
+    CHECK(conditionalFree.ok);
+    CHECK(conditionalFree.hasDiagnostic(nlang::Stage::ForwardCheck, 2, 7));
+}
+
+void testForwardPortableWorkers() {
+    const std::string declarations = R"(@extern {
+        dot thrd_create(thread: usize*, entry: char*, data: int*) -> int;
+        dot thrd_join(thread: usize, result: char*) -> int;
+        dot CreateThread(attr: char*, stack: usize, entry: char*, data: int*, flags: int, id: int*) -> char*;
+        dot WaitForSingleObject(handle: char*, timeout: int) -> int;
+        dot worker(data: int*) -> char*;
+    };)";
+    Fixture invalid(declarations + R"(dot main() -> int {
+        var thread: usize; thrd_create(&thread, null, null); return 0; };)");
+    CHECK(!invalid.ok);
+    CHECK(invalid.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 1));
+
+    Fixture cJoined(declarations + R"(dot main() -> int {
+        var thread: usize; var value: int = 0;
+        thrd_create(&thread, worker, &value); thrd_join(thread, null); return 0; };)");
+    CHECK(cJoined.ok);
+    CHECK(cJoined.diagnostics.warningCount() == 0);
+
+    Fixture windowsJoined(declarations + R"(dot main() -> int {
+        var value: int = 0; var thread: char* = CreateThread(null, 0, worker, &value, 0, null);
+        WaitForSingleObject(thread, -1); return 0; };)");
+    CHECK(windowsJoined.ok);
+    CHECK(windowsJoined.diagnostics.warningCount() == 0);
+
+    Fixture windowsPolled(declarations + R"(dot main() -> int {
+        var value: int = 0; var thread: char* = CreateThread(null, 0, worker, &value, 0, null);
+        WaitForSingleObject(thread, 0); return 0; };)");
+    CHECK(windowsPolled.ok);
+    CHECK(windowsPolled.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 4));
+}
+
+void testForwardWorkers() {
+    const std::string declarations = R"(@extern {
+        dot pthread_create(thread: usize*, attr: char*, entry: char*, data: int*) -> int;
+        dot pthread_join(thread: usize, result: char*) -> int;
+        dot worker(data: int*) -> char*;
+        dot malloc(size: usize) -> int*;
+        dot free(ptr: int*) -> void;
+        dot fork() -> int;
+    };)";
+    Fixture entry(declarations + R"(dot main() -> int {
+        var thread: usize; pthread_create(&thread, null, null, null); return 0; };)");
+    CHECK(!entry.ok);
+    CHECK(entry.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 1));
+
+    Fixture escaped(declarations + R"(dot main() -> int {
+        var thread: usize; var value: int = 0;
+        pthread_create(&thread, null, worker, &value); return 0; };)");
+    CHECK(escaped.ok);
+    CHECK(escaped.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 4));
+
+    Fixture joined(declarations + R"(dot main() -> int {
+        var thread: usize; var value: int = 0;
+        pthread_create(&thread, null, worker, &value);
+        pthread_join(thread, null); return 0; };)");
+    CHECK(joined.ok);
+    CHECK(joined.diagnostics.warningCount() == 0);
+
+    Fixture freed(declarations + R"(dot main() -> int {
+        var thread: usize; var ptr: int* = malloc(16);
+        pthread_create(&thread, null, worker, ptr); free(ptr); return 0; };)");
+    CHECK(freed.ok);
+    CHECK(freed.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 2));
+
+    Fixture forked(declarations + R"(dot main() -> int {
+        var thread: usize; var ptr: int* = malloc(16);
+        pthread_create(&thread, null, worker, ptr); return fork(); };)");
+    CHECK(forked.ok);
+    CHECK(forked.hasDiagnostic(nlang::Stage::ForwardCheck, 3, 3));
+}
+
 } // namespace
 
 int main() {
@@ -237,6 +471,12 @@ int main() {
     testExpressionTypes();
     testCustomOperatorBodyDeferred();
     testDistinctIntegerWidths();
+    testForwardMemoryChecks();
+    testForwardReallocAndReachability();
+    testForwardAllocationAliases();
+    testForwardControlFlow();
+    testForwardWorkers();
+    testForwardPortableWorkers();
 
     if (g_failures == 0) {
         std::printf("All sema tests passed\n");

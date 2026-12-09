@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> return42
+
 // Milestone M4 end-to-end test: no stdlib, only core language.
 dot main() -> sout {
     var x: int = 40;

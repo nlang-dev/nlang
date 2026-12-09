@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> bracket_scalar_type
+
 dot main() -> sout {
     var x: [int] = 5;
     x = x + 2;

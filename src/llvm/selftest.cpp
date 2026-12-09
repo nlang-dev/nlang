@@ -1,4 +1,8 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Driver -> LLVM -> SelfTest
+
 #include "nlang/llvm/selftest.h"
+#include "nlang/llvm/target.h"
 
 #include <llvm-c/Core.h>
 #include <llvm-c/Target.h>
@@ -41,27 +45,22 @@ int runLlvmSelftest(const char* outDir) {
         return 1;
     }
 
-    const fs::path objPath = dir / "nlang_llvm_selftest.obj";
-
-    LLVMInitializeAllTargetInfos();
-    LLVMInitializeAllTargets();
-    LLVMInitializeAllTargetMCs();
-    LLVMInitializeAllAsmPrinters();
-
-    const char* triple = "x86_64-pc-windows-msvc";
-    LLVMTargetRef target = nullptr;
-    char* err = nullptr;
-    if (LLVMGetTargetFromTriple(triple, &target, &err) != 0) {
-        std::fprintf(stderr, "LLVM-C selftest: no target for %s: %s\n", triple,
-                     err != nullptr ? err : "unknown error");
-        if (err != nullptr) {
-            LLVMDisposeMessage(err);
-        }
+    const std::string triple = defaultTargetTriple();
+    const fs::path objPath = dir / (isWindowsTarget(triple)
+        ? "nlang_llvm_selftest.obj" : "nlang_llvm_selftest.o");
+    std::string error;
+    LLVMTargetMachineRef tm = createTargetMachine(triple, 0, error);
+    if (tm == nullptr) {
+        std::fprintf(stderr, "LLVM-C selftest: %s\n", error.c_str());
         return 1;
     }
 
     LLVMContextRef ctx = LLVMContextCreate();
     LLVMModuleRef mod = LLVMModuleCreateWithNameInContext("nlang_selftest", ctx);
+    LLVMSetTarget(mod, triple.c_str());
+    LLVMTargetDataRef layout = LLVMCreateTargetDataLayout(tm);
+    LLVMSetModuleDataLayout(mod, layout);
+    LLVMDisposeTargetData(layout);
 
     LLVMTypeRef i32 = LLVMInt32TypeInContext(ctx);
     LLVMTypeRef mainTy = LLVMFunctionType(i32, nullptr, 0, 0);
@@ -73,16 +72,7 @@ int runLlvmSelftest(const char* outDir) {
     LLVMBuildRet(builder, LLVMConstInt(i32, 42, 0));
     LLVMDisposeBuilder(builder);
 
-    LLVMTargetMachineRef tm =
-        LLVMCreateTargetMachine(target, triple, "x86-64", "", LLVMCodeGenLevelDefault,
-                                LLVMRelocDefault, LLVMCodeModelDefault);
-    if (tm == nullptr) {
-        std::fprintf(stderr, "LLVM-C selftest: cannot create target machine\n");
-        LLVMDisposeModule(mod);
-        LLVMContextDispose(ctx);
-        return 1;
-    }
-
+    char* err = nullptr;
     const std::string obj = objPath.string();
     const LLVMBool failed =
         LLVMTargetMachineEmitToFile(tm, mod, obj.data(), LLVMObjectFile, &err);

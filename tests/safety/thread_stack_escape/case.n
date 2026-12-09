@@ -1,0 +1,22 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> thread_stack_escape -> N
+
+@extern {
+    dot pthread_create(thread: usize*, attr: char*, entry: char*, data: int*) -> int;
+    dot pthread_join(thread: usize, result: char*) -> int;
+};
+dot worker(data: int*) -> int* {
+    var observed: int = data[0];
+    return null;
+};
+dot launch() -> usize {
+    var thread: usize;
+    var value: int = 7;
+    pthread_create(&thread, null, worker, &value);
+    return thread;
+};
+dot main() -> int {
+    var thread: usize = launch();
+    pthread_join(thread, null);
+    return 0;
+};

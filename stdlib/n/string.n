@@ -1,4 +1,5 @@
-// Length of a NUL-terminated dynamic array (nlib).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> n -> string
 
 dot length(text: char*) -> int {
     var n: int = 0;

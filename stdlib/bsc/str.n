@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> str
+
 namespace str {
     @extern {
         dot strlen(text: char*) -> int;

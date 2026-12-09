@@ -1,4 +1,7 @@
-﻿dot getPos(int x) -> {pos: int | error: int}: uobj {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> uobj_error_propagation_wip
+
+dot getPos(int x) -> {pos: int | error: int}: uobj {
     if (x <= 0) { error = 2; return; };
     pos = x + 10;
     error = 0;

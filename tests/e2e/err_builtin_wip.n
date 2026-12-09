@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> err_builtin_wip
+
 dot main() -> sout {
     err("boom");
     return 0;

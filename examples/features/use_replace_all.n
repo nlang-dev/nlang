@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> use_replace_all
+
 namespace io {}
 @!use(io) {}
 dot main() -> sout { return 0; };

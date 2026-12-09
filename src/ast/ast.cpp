@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> AST
+
 #include "nlang/ast/ast.h"
 
 #include <sstream>
@@ -83,24 +86,6 @@ std::string typeText(const TypeNode* type) {
         result += ".." + std::to_string(type->variadicLimit);
     }
     return result;
-}
-
-std::string exprBrief(const Expr* expr) {
-    if (!expr) {
-        return "<none>";
-    }
-    switch (expr->kind) {
-    case ExprKind::Name:
-        return join(expr->path);
-    case ExprKind::IntLiteral:
-    case ExprKind::FloatLiteral:
-    case ExprKind::StringLiteral:
-    case ExprKind::CharLiteral:
-    case ExprKind::BoolLiteral:
-        return expr->text;
-    default:
-        return "...";
-    }
 }
 
 void dumpExpr(Writer& writer, const Expr* expr, int indent);

@@ -1,18 +1,53 @@
-﻿// Basic N standard library: I/O (WIP).
-// Output goes through the Win32 API so programs that only print stay CRT-free.
+﻿// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> io
+
 namespace io {
     @extern {
         dot getchar() -> int;
+    };
+
+    $target("windows")
+    @extern {
         dot _kbhit() -> int;
         dot _getch() -> int;
     };
 
+    $target("windows")
     @extern("kernel32") {
         dot GetStdHandle(nStdHandle: int) -> char*;
         dot WriteFile(hFile: char*, buf: char*, n: int, written: int&, overlapped: char*) -> int;
         dot GetConsoleScreenBufferInfo(hConsoleOutput: char*, info: ScreenBufferInfo&) -> int;
         dot GetConsoleMode(hConsoleHandle: char*, mode: int&) -> int;
         dot SetConsoleMode(hConsoleHandle: char*, mode: int) -> int;
+    };
+
+    $target("linux")
+    form WindowSize {
+        var rows: u16, var columns: u16,
+        var pixelWidth: u16, var pixelHeight: u16
+    };
+
+    $target("linux")
+    form PollDescriptor {
+        var fd: int, var events: i16, var revents: i16
+    };
+
+    $target("linux")
+    form TerminalSettings {
+        var inputFlags: int, var outputFlags: int,
+        var controlFlags: int, var localFlags: int,
+        var line: char, var characters: char[32],
+        var inputSpeed: int, var outputSpeed: int
+    };
+
+    $target("linux")
+    @extern {
+        dot write(fd: int, buffer: char*, count: usize) -> i64;
+        dot read(fd: int, buffer: char*, count: usize) -> i64;
+        dot ioctl(fd: int, request: usize, size: WindowSize&) -> int;
+        dot poll(descriptors: PollDescriptor&, count: usize, timeout: int) -> int;
+        dot tcgetattr(fd: int, settings: TerminalSettings&) -> int;
+        dot tcsetattr(fd: int, action: int, settings: TerminalSettings&) -> int;
     };
 
     // Byte length of a NUL-terminated string.
@@ -23,12 +58,18 @@ namespace io {
     };
 
     // Writes to stdout (fd 1) or stderr (fd 2).
+    $target("windows")
     dot _write(fd: int, buf: char*, count: int) -> int {
         var handle: char* = GetStdHandle(-11);
         if (fd == 2) { handle = GetStdHandle(-12); };
         var written: int = 0;
         WriteFile(handle, buf, count, &written, null);
         return written;
+    };
+
+    $target("linux")
+    dot _write(fd: int, buf: char*, count: int) -> int {
+        return write(fd, buf, count -> usize) -> int;
     };
 
     dot putchar(c: int) -> int {
@@ -45,6 +86,7 @@ namespace io {
     };
 
     // Lets the classic conhost interpret ANSI cursor movement ("\x1b[H").
+    $target("windows")
     dot enable_ansi() -> int {
         var h: char* = GetStdHandle(-11);
         var mode: int = 0;
@@ -53,7 +95,11 @@ namespace io {
         return 0;
     };
 
+    $target("linux")
+    dot enable_ansi() -> int { return 0; };
+
     // COORD/SMALL_RECT fields are SHORTs; keep i16 to match the Win32 layout.
+    $target("windows")
     form ScreenBufferInfo {
         var sizeX: i16, var sizeY: i16,
         var cursorX: i16, var cursorY: i16,
@@ -76,6 +122,7 @@ namespace io {
     namespace size {
         // Terminal size: dim 0 -> columns, dim 1 -> lines.
         // Falls back to 80x25 when stdout is not a console (pipes, CI).
+        $target("windows")
         dot get(dim: int) -> int {
             var info: ScreenBufferInfo;
             var handle: char* = GetStdHandle(-11);
@@ -92,10 +139,22 @@ namespace io {
             };
             return h;
         };
+
+        $target("linux")
+        dot get(dim: int) -> int {
+            var size: WindowSize;
+            if (ioctl(1, 0x5413, &size) == 0) {
+                if (dim == 0 && size.columns > 0) { return size.columns; };
+                if (dim != 0 && size.rows > 0) { return size.rows; };
+            };
+            if (dim == 0) { return 80; };
+            return 25;
+        };
     };
 
     namespace kin {
         // Non-blocking key poll (WIP, Windows console via _kbhit/_getch).
+        $target("windows")
         dot poll() -> int {
             if (_kbhit() == 0) { return 0; };
             var c: int = _getch();
@@ -109,6 +168,30 @@ namespace io {
                 return c2;
             };
             return c;
+        };
+
+        $target("linux")
+        dot poll() -> int {
+            var original: TerminalSettings;
+            var settings: TerminalSettings;
+            var restore: bool = false;
+            if (tcgetattr(0, &original) == 0 && tcgetattr(0, &settings) == 0) {
+                settings.localFlags = settings.localFlags & (0 - 11);
+                settings.characters[6] = '\0';
+                settings.characters[5] = '\0';
+                restore = tcsetattr(0, 0, &settings) == 0;
+            };
+            var descriptor: PollDescriptor;
+            descriptor.fd = 0;
+            descriptor.events = 1;
+            descriptor.revents = 0;
+            var result: int = 0;
+            if (poll(&descriptor, 1, 0) > 0 && (descriptor.revents & 1) != 0) {
+                var buffer: char[1];
+                if (read(0, &buffer[0], 1) == 1) { result = buffer[0] -> int; };
+            };
+            if (restore) { tcsetattr(0, 0, &original); };
+            return result;
         };
     };
 

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> named_return
+
 dot calc(int x) -> result: int {
     result = x + 1;
     return result;

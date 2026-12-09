@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Loader
+
 #pragma once
 
 #include "nlang/ast/ast.h"
@@ -18,6 +21,11 @@ struct LoaderOptions {
     // Every *.n file directly inside these directories is loaded up front,
     // before the user module (nlib always comes first).
     std::vector<std::filesystem::path> preloadDirs;
+#ifdef _WIN32
+    std::string targetPlatform = "windows";
+#else
+    std::string targetPlatform = "linux";
+#endif
 };
 
 // Converts a UTF-8 string (as stored in N sources and CMake definitions) to a

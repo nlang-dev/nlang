@@ -1,4 +1,7 @@
-﻿@extern { dot strlen(s: char*) -> int; }
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> char_repeat_wip
+
+@extern { dot strlen(s: char*) -> int; }
 dot main() -> int {
     var s: char* = 'a' * 5;
     return strlen(s);

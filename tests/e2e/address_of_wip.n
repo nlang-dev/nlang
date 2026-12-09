@@ -1,4 +1,7 @@
-﻿dot main() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> address_of_wip
+
+dot main() -> int {
     var a: int[2];
     a[0] = 11;
     a[1] = 22;

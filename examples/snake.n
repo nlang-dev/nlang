@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> snake
+
 const local var {
     io = @add("bsc/io"),
     time = @add("bsc/time")

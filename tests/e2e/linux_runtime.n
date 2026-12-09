@@ -1,0 +1,19 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> linux_runtime
+
+@add("bsc/io.n");
+@add("bsc/time.n");
+@add("bsc/thread.n");
+@add("bsc/lxapi.n");
+
+dot main() -> int {
+    if (lxapi::pid() <= 0 || thread::current_id() <= 0) { return 1; };
+    var before: i64 = time::now_us();
+    thread::sleep_ms(1);
+    if (before <= 0 || time::now_us() < before || time::ms() <= 0) { return 2; };
+    if (io::size.get(0) <= 0 || io::size.get(1) <= 0) { return 3; };
+    io::out("Linux runtime OK");
+    err("error output OK");
+    err(0 - 2147483647 - 1);
+    return 0;
+};

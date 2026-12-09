@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> null_ptr
+
 dot main() -> sout {
     var p: char* = null;
     if (p == 0) { return 0; };

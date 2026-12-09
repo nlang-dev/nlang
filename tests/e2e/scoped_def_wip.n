@@ -1,4 +1,7 @@
-﻿@def LIMIT: int = 5 in {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> scoped_def_wip
+
+@def LIMIT: int = 5 in {
     dot helper() -> int {
         return LIMIT;
     };

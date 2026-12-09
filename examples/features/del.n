@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> del
+
 // @del removes a previously inserted @def.
 @def value: int = 1;
 @del("value");

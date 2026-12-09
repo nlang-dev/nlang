@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> sizeof_basic
+
 dot main() -> sout {
     if (sizeof(int) != 4) { return 1; };
     if (sizeof(i64) != 8) { return 2; };

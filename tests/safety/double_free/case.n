@@ -1,0 +1,16 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> double_free -> N
+
+@extern {
+    dot malloc(size: usize) -> int*;
+    dot realloc(data: int*, size: usize) -> int*;
+    dot free(data: int*) -> void;
+};
+dot main() -> int {
+    var data: int* = malloc(4);
+    if (data == null) { return 0; };
+    var alias: int* = data;
+    free(data);
+    free(alias);
+    return 0;
+};

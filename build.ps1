@@ -1,6 +1,12 @@
+# --==:: N Language. ::==--
+# Module: N -> Build -> Windows
+
 param(
     [ValidateSet("debug", "release")]
     [string]$Config = "debug",
+    [ValidateSet("x64", "arm64")]
+    [string]$Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or
+                        $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { "arm64" } else { "x64" }),
     [switch]$Test
 )
 
@@ -70,13 +76,14 @@ if (-not $llvm) {
     }
 }
 
-cmake --preset $Config "-DNLANG_LLVM_ROOT=$llvm"
+$preset = if ($Arch -eq "arm64") { "windows-arm64-$Config" } else { $Config }
+cmake --preset $preset "-DNLANG_LLVM_ROOT=$llvm"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-cmake --build --preset $Config
+cmake --build --preset $preset
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($Test) {
-    ctest --preset $Config
+    ctest --preset $preset
     exit $LASTEXITCODE
 }

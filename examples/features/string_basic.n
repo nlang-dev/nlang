@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> string_basic
+
 dot main() -> sout {
     var s: char* = "hi";
     return 0;

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> add_replace_all
+
 // @!add Replace-All: drop previously inserted file declarations, re-insert.
 @add("bsc/io");
 @!add("bsc/io");

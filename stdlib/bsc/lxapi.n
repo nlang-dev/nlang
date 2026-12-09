@@ -1,4 +1,6 @@
-// Minimal POSIX/Linux bindings (WIP).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> lxapi
+
 namespace lxapi {
     @extern {
         dot getpid() -> int;

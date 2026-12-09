@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_mem
+
 const local var {
     mem = @add("bsc/mem.n")
 };

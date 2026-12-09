@@ -1,0 +1,8 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> use_after_scope -> N
+
+dot main() -> int {
+    var pointer: int*;
+    { var value: int = 7; pointer = &value; };
+    return pointer[0];
+};

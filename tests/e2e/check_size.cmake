@@ -1,3 +1,6 @@
+# --==:: N Language. ::==--
+# Module: N -> Tests -> E2E -> check_size
+
 # Compiles a source file, runs it, and checks the produced executable size.
 #
 # Required variables:

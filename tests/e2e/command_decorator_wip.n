@@ -1,4 +1,7 @@
-﻿dot div(a: int, b: int) -> int #? (b != 0) {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> command_decorator_wip
+
+dot div(a: int, b: int) -> int #? (b != 0) {
     return a / b;
 } # {
     return 7;

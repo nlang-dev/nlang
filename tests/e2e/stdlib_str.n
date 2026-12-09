@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> stdlib_str
+
 @add("bsc/str.n");
 dot main() -> sout {
     if (str::len("abc") != 3) { return 1; };

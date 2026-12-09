@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> implicit_this_field
+
 class P {
     public {
         var x: int;

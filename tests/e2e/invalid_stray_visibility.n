@@ -1,3 +1,6 @@
-﻿// Regression: stray visibility block must be diagnosed, not spin forever.
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> invalid_stray_visibility
+
+// Regression: stray visibility block must be diagnosed, not spin forever.
 dot main() -> int { return 0; };
 public {

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> void_implicit_return
+
 // Void functions implicitly return when control reaches the end of the body.
 
 var result: int;

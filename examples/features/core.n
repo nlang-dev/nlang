@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> core
+
 // Milestone M4: functions, recursion, control flow and scalar arithmetic.
 dot fib(n: int) -> int {
     if (n < 2) {

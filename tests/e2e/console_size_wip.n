@@ -1,4 +1,7 @@
-﻿@add("bsc/io.n");
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> console_size_wip
+
+@add("bsc/io.n");
 dot main() -> int {
     var w: int = io::size.get(0);
     var h: int = io::size.get(1);

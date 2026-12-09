@@ -1,4 +1,6 @@
-// Windows API bindings (kernel32, minimal real surface).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> winapi
+
 namespace winapi {
     @extern("kernel32") {
         dot GetCurrentProcessId() -> int;

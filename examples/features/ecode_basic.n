@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> ecode_basic
+
 dot main() -> ecode {
     var e: ecode = 0;
     if (e != 0) { return 1; };

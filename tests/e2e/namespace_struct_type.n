@@ -1,4 +1,7 @@
-﻿namespace ns {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> namespace_struct_type
+
+namespace ns {
     form Pair { var a: int, var b: int };
     dot sum() -> int {
         var p: Pair;

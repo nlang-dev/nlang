@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> pointer_cmp_null
+
 dot main() -> sout {
     var p: char* = null;
     var q: char* = null;

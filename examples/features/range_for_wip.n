@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> range_for_wip
+
 dot main() -> sout {
     var s: int = 0;
     for (0...<5 as i) {

@@ -1,3 +1,6 @@
+# --==:: N Language. ::==--
+# Module: N -> Tests -> E2E -> check_hello
+
 # Compiles examples/hello.n and checks that it prints Hello, World!.
 if(NOT DEFINED NLANG OR NOT DEFINED SOURCE OR NOT DEFINED EXE)
     message(FATAL_ERROR "NLANG, SOURCE and EXE must be defined")

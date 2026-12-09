@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> default_args_basic
+
 // Basic default argument example.
 dot add(a: int, b: int = 2) -> int {
     return a + b;

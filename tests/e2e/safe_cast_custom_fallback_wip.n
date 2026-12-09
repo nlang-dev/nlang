@@ -1,4 +1,7 @@
-﻿dot myFallback(v: int) -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> safe_cast_custom_fallback_wip
+
+dot myFallback(v: int) -> int {
     return 42;
 };
 @!def CAST_FALLBACK: auto = myFallback;

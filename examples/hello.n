@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> hello
+
 const local var {
     io = @add("bsc/io")
 };

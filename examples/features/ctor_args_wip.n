@@ -1,4 +1,7 @@
-﻿class Counter {
+﻿// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> ctor_args_wip
+
+class Counter {
     public var n: int = 0;
     public oper init(int v) -> int { this=>n = v; return 0; };
     public dot get() -> int { return this=>n; };

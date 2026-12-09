@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Parser
+
 #include "nlang/parser/parser.h"
 
 #include <algorithm>
@@ -134,10 +137,6 @@ void Parser::synchronize() {
         ++pos_;
     }
 }
-
-// ---------------------------------------------------------------------------
-// Declarations
-// ---------------------------------------------------------------------------
 
 Module Parser::parseModule() {
     Module module;
@@ -742,10 +741,6 @@ DeclPtr Parser::parseCompilerCall() {
     return decl;
 }
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 TypePtr Parser::parseType() {
     TypePtr type = parseTypePrimary();
     if (!type) {
@@ -880,10 +875,6 @@ TypePtr Parser::parseTypeSuffix(TypePtr base) {
 
     return base;
 }
-
-// ---------------------------------------------------------------------------
-// Function pieces
-// ---------------------------------------------------------------------------
 
 Param Parser::parseParam() {
     Param param;
@@ -1027,10 +1018,6 @@ std::optional<ReturnClause> Parser::parseReturnClause() {
     }
     return clause;
 }
-
-// ---------------------------------------------------------------------------
-// Statements
-// ---------------------------------------------------------------------------
 
 std::vector<StmtPtr> Parser::parseBlock() {
     std::vector<StmtPtr> statements;
@@ -1345,10 +1332,6 @@ StmtPtr Parser::parseReturn() {
     match(TokenKind::Semicolon);
     return stmt;
 }
-
-// ---------------------------------------------------------------------------
-// Expressions
-// ---------------------------------------------------------------------------
 
 int Parser::precedenceOf(TokenKind kind) const {
     if (isAssignmentOperator(kind)) {

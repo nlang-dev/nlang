@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_winapi
+
 const local var {
     winapi = @add("bsc/winapi.n")
 };

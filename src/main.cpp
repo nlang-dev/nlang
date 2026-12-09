@@ -1,12 +1,18 @@
-﻿#include "nlang/ast/ast.h"
+﻿// --==:: N Language. ::==--
+// Module: N -> Compiler -> Driver
+
+#include "nlang/ast/ast.h"
 #include "nlang/codegen/codegen.h"
 #include "nlang/common/diagnostics.h"
 #include "nlang/common/source.h"
 #include "nlang/lexer/lexer.h"
 #include "nlang/llvm/selftest.h"
+#include "nlang/llvm/target.h"
 #include "nlang/loader/loader.h"
 #include "nlang/mir/mir.h"
 #include "nlang/parser/parser.h"
+#include "nlang/pipeline/backend.h"
+#include "nlang/sema/forward_check.h"
 #include "nlang/sema/sema.h"
 #include "nlang/version.h"
 
@@ -14,11 +20,63 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <exception>
 #include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
+
 namespace {
+
+class TemporaryDirectory {
+public:
+    TemporaryDirectory() = default;
+    TemporaryDirectory(const TemporaryDirectory&) = delete;
+    TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+
+    ~TemporaryDirectory() {
+        if (!path_.empty()) {
+            std::error_code ignored;
+            std::filesystem::remove_all(path_, ignored);
+        }
+    }
+
+    bool create(std::string& error) {
+        std::error_code status;
+        const auto root = std::filesystem::temp_directory_path(status);
+        if (status) { error = status.message(); return false; }
+        try {
+            std::random_device random;
+            for (unsigned attempt = 0; attempt < 128; ++attempt) {
+                const auto candidate = root / ("nlang_" + std::to_string(random()) + "_" +
+                    std::to_string(random()) + "_" + std::to_string(random()));
+                if (std::filesystem::create_directory(candidate, status)) {
+                    path_ = candidate;
+                    std::filesystem::permissions(path_, std::filesystem::perms::owner_all,
+                        std::filesystem::perm_options::replace, status);
+                    if (status) { error = status.message(); return false; }
+                    return true;
+                }
+                if (status && status != std::errc::file_exists) { error = status.message(); return false; }
+                status.clear();
+            }
+        } catch (const std::exception& exception) {
+            error = exception.what();
+            return false;
+        }
+        error = "unable to create an exclusive temporary directory";
+        return false;
+    }
+
+    const std::filesystem::path& path() const { return path_; }
+
+private:
+    std::filesystem::path path_;
+};
 
 struct CliOptions {
     bool dumpTokens = false;
@@ -30,11 +88,12 @@ struct CliOptions {
     bool verbose = false;
     bool debugInfo = false;
     bool postprocess = true;
+    bool acec = false;
     int optLevel = 0;
     std::string input;
     std::string output;
     std::string cc;
-    std::string target;
+    std::string target = nlang::defaultTargetTriple();
     std::string stdlibDir;
     std::vector<std::string> includeDirs;
     std::vector<std::string> linkDirs;
@@ -44,7 +103,7 @@ struct CliOptions {
 };
 
 void printBanner() {
-    std::printf("N Language Compiler - %s. (For WinNT 10.0 26300+ (26H2+))\n",
+    std::printf("N Language Compiler - %s. (Windows/Linux, x86-64/AArch64)\n",
                 nlang::kPrototypeTag);
     std::printf("--++==::+-\n");
 }
@@ -69,13 +128,15 @@ void printHelp() {
     std::printf("  -Wl,<arg>          Pass raw argument to linker/clang.\n");
     std::printf("  --link-arg <arg>   Pass raw argument to linker/clang.\n");
     std::printf("  --cc <path>        C/C++ linker driver (default: clang++).\n");
-    std::printf("  --target <triple>  LLVM target triple (default: x86_64-pc-windows-msvc).\n");
+    std::printf("  --target <triple>  LLVM target triple (default: %s).\n",
+                nlang::defaultTargetTriple().c_str());
     std::printf("  -DNAME[=VALUE]     Define compiler macro (@def-style, WIP).\n");
     std::printf("  -g                 Pass debug info flag to linker/clang.\n");
     std::printf("  -v, --verbose      Print tool commands.\n");
     std::printf("  --dump-tokens      Print the token stream and exit.\n");
     std::printf("  --dump-ast         Print the parsed AST and exit.\n");
     std::printf("  --check            Parse and type-check without codegen.\n");
+    std::printf("  --acec             Check LLVM memory and thread-synchronization patterns.\n");
     std::printf("  --run              Run the produced executable.\n");
     std::printf("  --postprocess      Trim the link to what the program uses (default).\n");
     std::printf("  --no-postprocess   Disable the minimal-link post-processing.\n");
@@ -95,7 +156,27 @@ bool startsWith(const char* arg, const char* prefix) {
 }
 
 std::string quote(const std::string& text) {
+#ifdef _WIN32
     return "\"" + text + "\"";
+#else
+    std::string result = "'";
+    for (char character : text) {
+        result += character == '\'' ? "'\\''" : std::string(1, character);
+    }
+    return result + "'";
+#endif
+}
+
+int executeCommand(const std::string& command) {
+    const int result = std::system(command.c_str());
+#ifdef _WIN32
+    return result;
+#else
+    if (result == -1) return -1;
+    if (WIFEXITED(result)) return WEXITSTATUS(result);
+    if (WIFSIGNALED(result)) return 128 + WTERMSIG(result);
+    return 1;
+#endif
 }
 
 std::string defaultStdlibDir() {
@@ -114,6 +195,7 @@ nlang::LoaderOptions makeLoaderOptions(const CliOptions& cli) {
     const std::filesystem::path stdlib =
         nlang::utf8Path(cli.stdlibDir.empty() ? defaultStdlibDir() : cli.stdlibDir);
     options.searchDirs.emplace_back(stdlib);
+    options.targetPlatform = nlang::isLinuxTarget(cli.target) ? "linux" : "windows";
     // nlib (stdlib/n) is always compiled in before the user module.
     options.preloadDirs.emplace_back(stdlib / "n");
     return options;
@@ -128,6 +210,13 @@ std::filesystem::path sourceDirectory(const std::string& input) {
 }
 
 int compileFile(const std::string& input, const CliOptions& cli) {
+    if (cli.run && !nlang::isHostTarget(cli.target)) {
+        std::fprintf(stderr, "Error: --run requires a native target (requested %s)\n",
+                     cli.target.c_str());
+        return 2;
+    }
+    const bool windowsTarget = nlang::isWindowsTarget(cli.target);
+    const std::string objectExtension = windowsTarget ? ".obj" : ".o";
     nlang::SourceManager sources;
     nlang::Diagnostics diagnostics;
 
@@ -160,15 +249,27 @@ int compileFile(const std::string& input, const CliOptions& cli) {
         return 1;
     }
 
+    nlang::runForwardChecks(module, analyzer.model(), diagnostics);
+    if (diagnostics.hasErrors()) {
+        diagnostics.printAll(stderr, sources);
+        return 1;
+    }
+
     nlang::optimizeModule(module);
 
     nlang::Codegen codegen(module, analyzer.model(), sources, *id, diagnostics);
     codegen.setOptimizationLevel(cli.optLevel);
-    if (!cli.target.empty()) {
-        codegen.setTargetTriple(cli.target);
-    }
+    codegen.setTargetTriple(cli.target);
     if (!codegen.generate() || diagnostics.hasErrors()) {
         diagnostics.printAll(stderr, sources);
+        return 1;
+    }
+
+    const nlang::BackendPipelineOptions pipelineOptions{cli.optLevel, cli.acec};
+    if (!nlang::runBackendPipeline(codegen.module(), codegen.targetMachine(),
+                                   pipelineOptions, diagnostics, error)) {
+        diagnostics.printAll(stderr, sources);
+        std::fprintf(stderr, "Error [6:02:01]: %s\n", error.c_str());
         return 1;
     }
 
@@ -187,40 +288,49 @@ int compileFile(const std::string& input, const CliOptions& cli) {
         output = cli.output;
     } else {
         output = std::filesystem::path(input);
-        output.replace_extension(cli.emitLLVM ? ".ll" : (emitObjFinal ? ".obj" : ".exe"));
+        output.replace_extension(cli.emitLLVM ? ".ll" :
+            (emitObjFinal ? objectExtension : (windowsTarget ? ".exe" : "")));
     }
 
     if (cli.emitLLVM) {
         if (!codegen.emitIR(output.string(), error)) {
+            diagnostics.printAll(stderr, sources);
             std::fprintf(stderr, "Error [6:02:01]: %s\n", error.c_str());
             return 1;
         }
+        diagnostics.printAll(stderr, sources);
         std::printf("Wrote LLVM IR: %s\n", output.string().c_str());
         return 0;
     }
 
     if (emitObjFinal) {
         if (!codegen.emitObject(output.string(), error)) {
+            diagnostics.printAll(stderr, sources);
             std::fprintf(stderr, "Error [6:02:02]: %s\n", error.c_str());
             return 1;
         }
+        diagnostics.printAll(stderr, sources);
         std::printf("Wrote object: %s\n", output.string().c_str());
         return 0;
     }
 
     std::error_code ec;
-    std::filesystem::path tempDir = std::filesystem::temp_directory_path(ec);
-    if (ec) {
-        tempDir = std::filesystem::current_path(ec);
+    TemporaryDirectory temporary;
+    if (!temporary.create(error)) {
+        diagnostics.printAll(stderr, sources);
+        std::fprintf(stderr, "Error [6:02:05]: %s\n", error.c_str());
+        return 1;
     }
-    const std::string objName =
-        "nlang_" + std::to_string(std::hash<std::string>{}(input)) + ".obj";
-    const std::filesystem::path objPath = tempDir / objName;
+    const auto& tempDir = temporary.path();
+    const auto objPath = tempDir / ("module" + objectExtension);
 
     if (!codegen.emitObject(objPath.string(), error)) {
+        diagnostics.printAll(stderr, sources);
         std::fprintf(stderr, "Error [6:02:02]: %s\n", error.c_str());
         return 1;
     }
+
+    diagnostics.printAll(stderr, sources);
 
     std::string clang = cli.cc.empty() ? std::string(NLANG_DEFAULT_CLANG) : cli.cc;
     if (clang.size() >= 2 && clang.front() == '"' && clang.back() == '"') {
@@ -230,24 +340,29 @@ int compileFile(const std::string& input, const CliOptions& cli) {
         clang = "clang++";
     }
 
-    std::string common = "call " + quote(clang) + " " +
+    std::string common;
+#ifdef _WIN32
+    common = "call ";
+#endif
+    common += quote(clang) + " --target=" + quote(cli.target) + " " +
                          quote(objPath.string()) + " -o " + quote(output.string());
     if (cli.debugInfo) common += " -g";
     for (const std::string& dir : cli.linkDirs) {
         common += " -L" + quote(dir);
     }
     for (const std::string& lib : codegen.externLibraries()) {
-        common += " -l" + lib;
+        common += " -l" + quote(lib);
     }
     for (const std::string& lib : cli.linkLibs) {
-        common += " -l" + lib;
+        common += " -l" + quote(lib);
     }
+    if (nlang::isLinuxTarget(cli.target)) common += " -lm";
     for (const std::string& arg : cli.linkArgs) {
         common += " " + arg;
     }
 
     int linkResult = -1;
-    // PostProcess: when the program only needs the Win32 API, skip the CRT
+    // When the program only needs the Win32 API, skip the CRT
     // startup and link just kernel32 with a packed PE layout (hundreds of
     // bytes instead of ~100 KB). If any CRT symbol is referenced the probe
     // link fails and we fall back below.
@@ -259,7 +374,9 @@ int compileFile(const std::string& input, const CliOptions& cli) {
             thirdPartyLib = true;
         }
     }
-    if (cli.postprocess && !thirdPartyLib) {
+    if (cli.postprocess && !thirdPartyLib && windowsTarget &&
+        cli.target.starts_with("x86_64-") &&
+        cli.target.find("-msvc") != std::string::npos) {
         const std::filesystem::path stubPath = tempDir / "nlang_dos_stub.bin";
         if (!std::filesystem::exists(stubPath, ec)) {
             unsigned char bytes[64] = {};
@@ -273,26 +390,30 @@ int compileFile(const std::string& input, const CliOptions& cli) {
             " -Wl,/ENTRY:main -Wl,/NODEFAULTLIB"
             " -Wl,/OPT:REF -Wl,/OPT:ICF"
             " -Wl,/MERGE:.rdata=.text -Wl,/MERGE:.pdata=.text"
-            " -Wl,/STUB:" + stubPath.string();
+            " " + quote("-Wl,/STUB:" + stubPath.string());
         // Sub-page alignment only for a bare `main`: it is what gets an empty
         // program below 1 KB, but it is not safe once data relocations exist.
         if (codegen.isTrivialImage()) {
             probe += " -Wl,/ALIGN:4 -Wl,/FILEALIGN:4 -Wl,/FIXED";
         }
-        probe += " -lkernel32 >nul 2>&1";
+        probe += " -lkernel32";
+#ifdef _WIN32
+        probe += " >nul 2>&1";
+#else
+        probe += " >/dev/null 2>&1";
+#endif
         if (cli.verbose) {
             std::fprintf(stderr, "[nlang] link probe: %s\n", probe.c_str());
         }
-        linkResult = std::system(probe.c_str());
+        linkResult = executeCommand(probe);
     }
     if (linkResult != 0) {
         const std::string command = common;
         if (cli.verbose) {
             std::fprintf(stderr, "[nlang] link: %s\n", command.c_str());
         }
-        linkResult = std::system(command.c_str());
+        linkResult = executeCommand(command);
     }
-    std::filesystem::remove(objPath, ec);
 
     if (linkResult != 0) {
         std::fprintf(stderr,
@@ -304,9 +425,9 @@ int compileFile(const std::string& input, const CliOptions& cli) {
     std::printf("Built: %s\n", output.string().c_str());
 
     if (cli.run) {
-        const std::string runCommand = quote(output.string());
+        const std::string runCommand = quote(std::filesystem::absolute(output).string());
         if (cli.verbose) std::fprintf(stderr, "[nlang] run: %s\n", runCommand.c_str());
-        const int runResult = std::system(runCommand.c_str());
+        const int runResult = executeCommand(runCommand);
         if (runResult == -1) {
             std::fprintf(stderr, "Error [6:02:04]: cannot run the executable\n");
             return 1;
@@ -347,11 +468,14 @@ int checkFile(const std::string& input, const CliOptions& cli) {
 
     nlang::Analyzer analyzer(module, sources, *id, diagnostics);
     const bool ok = analyzer.analyze();
+    if (ok && !diagnostics.hasErrors())
+        nlang::runForwardChecks(module, analyzer.model(), diagnostics);
     if (!ok || diagnostics.hasErrors()) {
         diagnostics.printAll(stderr, sources);
         return 1;
     }
 
+    diagnostics.printAll(stderr, sources);
     std::printf("Check passed: %s\n", input.c_str());
     return 0;
 }
@@ -492,6 +616,7 @@ int main(int argc, char** argv) {
             }
             if (isOption(arg, "--target")) {
                 if (!takeValue(i, argc, argv, "--target", cli.target)) return 2;
+                cli.target = nlang::normalizeTargetTriple(cli.target);
                 continue;
             }
             if (isOption(arg, "--link-arg")) {
@@ -527,7 +652,7 @@ int main(int argc, char** argv) {
             if (isOption(arg, "--emit-obj") || isOption(arg, "-c")) { cli.emitObj = true; continue; }
             if (isOption(arg, "--postprocess")) { cli.postprocess = true; continue; }
             if (isOption(arg, "--no-postprocess")) { cli.postprocess = false; continue; }
-            if (isOption(arg, "--acec")) { continue; }
+            if (isOption(arg, "--acec")) { cli.acec = true; continue; }
             std::fprintf(stderr, "Error: unknown option '%s'\n", arg);
             return 2;
         }

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> del_inserted_file
+
 // @!del Replace-All removes an inserted file and its declarations.
 @add("bsc/io");
 @!del("bsc/io");

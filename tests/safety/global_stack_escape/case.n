@@ -1,0 +1,9 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> global_stack_escape -> N
+
+var saved: int* = null;
+dot remember() -> void {
+    var value: int = 7;
+    saved = &value;
+};
+dot main() -> int { remember(); return saved[0]; };

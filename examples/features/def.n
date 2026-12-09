@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> def
+
 // @def compiler function: file-scope definition like a smart #define.
 @def answer: int = 42;
 

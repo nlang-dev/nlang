@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Lexer -> Token
+
 #include "nlang/lexer/token.h"
 
 #include <algorithm>

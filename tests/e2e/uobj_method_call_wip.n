@@ -1,4 +1,7 @@
-﻿class T {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> uobj_method_call_wip
+
+class T {
     public var width: int = 0;
     public var height: int = 0;
     public var bufferUpdated: bool = false;

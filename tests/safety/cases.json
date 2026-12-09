@@ -1,0 +1,247 @@
+[
+  {
+    "id": "heap_use_after_free",
+    "title": "Чтение через алиас после free",
+    "group": "threat",
+    "rust_errors": [
+      "E0505"
+    ],
+    "forward": "error",
+    "acec": "error",
+    "explanation": "",
+    "forward_code": "4:2:2",
+    "acec_code": "7:2:5",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:2"
+  },
+  {
+    "id": "double_free",
+    "title": "Повторное освобождение владельца",
+    "group": "threat",
+    "rust_errors": [
+      "E0382"
+    ],
+    "forward": "error",
+    "acec": "warning",
+    "explanation": "",
+    "forward_code": "4:2:4",
+    "acec_code": "7:2:2",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:4"
+  },
+  {
+    "id": "return_stack_address",
+    "title": "Возврат адреса локального объекта",
+    "group": "threat",
+    "rust_errors": [
+      "E0515"
+    ],
+    "forward": "error",
+    "acec": "error",
+    "explanation": "",
+    "forward_code": "4:2:6",
+    "acec_code": "7:2:3",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:6"
+  },
+  {
+    "id": "use_after_scope",
+    "title": "Обращение после выхода из блока",
+    "group": "threat",
+    "rust_errors": [
+      "E0597"
+    ],
+    "forward": "error",
+    "acec": "none",
+    "explanation": "В LLVM IR пока нет маркеров конца времени жизни локального блока.",
+    "forward_code": "4:2:2",
+    "acec_code": "-",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:2"
+  },
+  {
+    "id": "reallocation_alias",
+    "title": "Старая ссылка после перераспределения",
+    "group": "threat",
+    "rust_errors": [
+      "E0502"
+    ],
+    "forward": "warning",
+    "acec": "error",
+    "explanation": "C++/Rust используют Vec/vector, N — realloc. ACEC отклоняет сопутствующую утечку replacement, а не доказывает недействительность alias после realloc.",
+    "forward_code": "4:2:7",
+    "acec_code": "7:2:9",
+    "cli_o4": "error",
+    "cli_o4_code": "7:2:9"
+  },
+  {
+    "id": "helper_free",
+    "title": "Освобождение в вызываемой функции",
+    "group": "threat",
+    "rust_errors": [
+      "E0382"
+    ],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "Нет межпроцедурной сводки освобождения аргумента.",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "error",
+    "cli_o4_code": "7:2:5"
+  },
+  {
+    "id": "helper_stack_escape",
+    "title": "Возврат локального адреса через identity",
+    "group": "threat",
+    "rust_errors": [
+      "E0515"
+    ],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "Нет межпроцедурной сводки происхождения возвращаемого указателя.",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "error",
+    "cli_o4_code": "7:2:3"
+  },
+  {
+    "id": "global_stack_escape",
+    "title": "Сохранение локального адреса в глобальном указателе",
+    "group": "threat",
+    "rust_errors": [
+      "E0373"
+    ],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "Нужны сводки escape для глобальных хранилищ и межпроцедурные эффекты.",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "none",
+    "cli_o4_code": "-"
+  },
+  {
+    "id": "thread_stack_escape",
+    "title": "Рабочий поток переживает стек владельца",
+    "group": "threat",
+    "rust_errors": [
+      "E0373"
+    ],
+    "forward": "warning",
+    "acec": "warning",
+    "explanation": "В N истечение lifetime возможно при успешном создании потока; ACEC выдаёт общий сигнал о shared-доступе, не доказательство use-after-scope.",
+    "forward_code": "4:3:4",
+    "acec_code": "7:3:4",
+    "cli_o4": "warning",
+    "cli_o4_code": "4:3:4"
+  },
+  {
+    "id": "thread_free_while_live",
+    "title": "Освобождение памяти до завершения рабочего потока",
+    "group": "threat",
+    "rust_errors": [
+      "E0505"
+    ],
+    "forward": "warning",
+    "acec": "warning",
+    "explanation": "ACEC предупреждает о shared-доступе, но не связывает его с free в другом потоке.",
+    "forward_code": "4:3:2",
+    "acec_code": "7:3:4",
+    "cli_o4": "warning",
+    "cli_o4_code": "4:3:2"
+  },
+  {
+    "id": "shared_write_race",
+    "title": "Конкурирующие записи без синхронизации",
+    "group": "threat",
+    "rust_errors": [
+      "E0499"
+    ],
+    "forward": "none",
+    "acec": "warning",
+    "explanation": "ForwardCheck не является детектором гонок; ACEC выдаёт предупреждение, не блокирующую ошибку.",
+    "forward_code": "-",
+    "acec_code": "7:3:4",
+    "cli_o4": "warning",
+    "cli_o4_code": "7:3:4"
+  },
+  {
+    "id": "bounds_constant",
+    "title": "Статический выход за границу массива",
+    "group": "threat",
+    "rust_errors": [
+      "unconditional_panic"
+    ],
+    "forward": "error",
+    "acec": "error",
+    "explanation": "Rust отклоняет этот конкретный константный индекс стандартным lint unconditional_panic; динамические индексы допускаются.",
+    "forward_code": "4:2:5",
+    "acec_code": "7:2:6",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:5"
+  },
+  {
+    "id": "safe_heap_alias",
+    "title": "Контроль: чтение алиаса до free",
+    "group": "safe",
+    "rust_errors": [],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "none",
+    "cli_o4_code": "-"
+  },
+  {
+    "id": "safe_scope",
+    "title": "Контроль: чтение внутри срока жизни",
+    "group": "safe",
+    "rust_errors": [],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "none",
+    "cli_o4_code": "-"
+  },
+  {
+    "id": "safe_joined_worker",
+    "title": "Контроль: единственный читатель и join до выхода",
+    "group": "safe",
+    "rust_errors": [],
+    "forward": "none",
+    "acec": "warning",
+    "explanation": "Ожидаемая ложная тревога ACEC: обычное чтение shared-аргумента без анализа других конфликтующих обращений.",
+    "forward_code": "-",
+    "acec_code": "7:3:4",
+    "cli_o4": "warning",
+    "cli_o4_code": "7:3:4"
+  },
+  {
+    "id": "dynamic_bounds",
+    "title": "Граница возможностей: динамический индекс",
+    "group": "boundary",
+    "rust_errors": [],
+    "forward": "none",
+    "acec": "none",
+    "explanation": "Rust компилирует безопасный доступ и проверяет индекс при исполнении; C++/N не запускаются. Различия способов сокрытия индекса указаны в исходниках.",
+    "forward_code": "-",
+    "acec_code": "-",
+    "cli_o4": "none",
+    "cli_o4_code": "-"
+  },
+  {
+    "id": "unsafe_rust_use_after_free",
+    "title": "Граница возможностей: raw pointers и unsafe Rust",
+    "group": "boundary",
+    "rust_errors": [],
+    "forward": "error",
+    "acec": "error",
+    "explanation": "Компиляция Rust не доказывает безопасность unsafe-блока; этот Rust-код тоже имеет UB и не исполняется.",
+    "forward_code": "4:2:2",
+    "acec_code": "7:2:5",
+    "cli_o4": "error",
+    "cli_o4_code": "4:2:2"
+  }
+]

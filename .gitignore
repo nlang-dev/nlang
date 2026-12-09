@@ -8,6 +8,7 @@
 build/
 out/
 *.obj
+*.o
 *.exe
 *.pdb
 *.ilk
@@ -15,3 +16,4 @@ CMakeUserPresets.json
 
 # be quiet. 
 .secretForRootTool0
+.humanize

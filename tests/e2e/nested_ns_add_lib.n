@@ -1,4 +1,7 @@
-﻿namespace io {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> nested_ns_add_lib
+
+namespace io {
     const var width: int = 0;
     namespace size {
         dot get(dim: int) -> int {

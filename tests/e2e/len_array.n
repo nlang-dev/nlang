@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> len_array
+
 dot main() -> sout {
     var a: int[4];
     if (len(a) != 4) { return 1; };

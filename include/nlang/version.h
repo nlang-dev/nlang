@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Version
+
 #pragma once
 
 namespace nlang {

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> pointer_add_expr
+
 @extern {
     dot malloc(usize size) -> char*;
     dot free(char* ptr) -> void;

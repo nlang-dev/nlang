@@ -1,0 +1,26 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> thread_free_while_live -> N
+
+@extern {
+    dot malloc(size: usize) -> int*;
+    dot realloc(data: int*, size: usize) -> int*;
+    dot free(data: int*) -> void;
+};
+@extern {
+    dot pthread_create(thread: usize*, attr: char*, entry: char*, data: int*) -> int;
+    dot pthread_join(thread: usize, result: char*) -> int;
+};
+dot worker(data: int*) -> int* {
+    var observed: int = data[0];
+    return null;
+};
+dot main() -> int {
+    var data: int* = malloc(4);
+    if (data == null) { return 0; };
+    data[0] = 7;
+    var thread: usize;
+    pthread_create(&thread, null, worker, data);
+    free(data);
+    pthread_join(thread, null);
+    return 0;
+};

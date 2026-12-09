@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> named_return_style
+
 dot calc(int x) -> result: int {
     result = x + 3;
 };

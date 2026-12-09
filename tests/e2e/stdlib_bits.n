@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> stdlib_bits
+
 const local var {
     bits = @add("bsc/bits.n")
 };

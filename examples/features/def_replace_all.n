@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> def_replace_all
+
 // @!def Replace-All: replace earlier definitions of the same key.
 @def value: int = 1;
 @!def value: int = 42;

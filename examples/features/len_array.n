@@ -1,4 +1,7 @@
-﻿// Builtin len() returns the number of elements in a fixed-size array.
+﻿// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> len_array
+
+// Builtin len() returns the number of elements in a fixed-size array.
 dot main() -> sout {
     var a: int[4];
     var n: int = len(a);

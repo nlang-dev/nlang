@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> n -> types
+
 // Canonical type vocabulary of N (nlib).
 //
 // The compiler pins primitive widths; this file is the shared description

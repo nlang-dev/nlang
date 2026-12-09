@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> class_counter
+
 class Counter {
     public {
         var v: int;

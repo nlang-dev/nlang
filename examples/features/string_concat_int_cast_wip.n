@@ -1,4 +1,7 @@
-﻿@extern { dot strlen(s: char*) -> int; }
+﻿// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> string_concat_int_cast_wip
+
+@extern { dot strlen(s: char*) -> int; }
 dot main() -> int {
     var score: int = 7;
     var s: char* = " score: " + score?->char* + " | ok\n";

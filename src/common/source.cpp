@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Common -> Source
+
 #include "nlang/common/source.h"
 
 #include <algorithm>

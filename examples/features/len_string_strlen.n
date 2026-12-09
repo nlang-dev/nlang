@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> len_string_strlen
+
 @extern {
     dot strlen(char* s) -> usize;
 };

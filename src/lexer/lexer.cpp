@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Lexer
+
 #include "nlang/lexer/lexer.h"
 
 #include <cctype>
@@ -292,7 +295,6 @@ void Lexer::lexChar(std::vector<Token>& out) {
     advance(); // opening quote
 
     bool terminated = false;
-    bool content = false;
     while (!atEnd()) {
         const char c = peek();
         if (c == '\'') {
@@ -309,14 +311,11 @@ void Lexer::lexChar(std::vector<Token>& out) {
                 report(Stage::Lexer, 3, 1, "unknown escape sequence",
                        static_cast<std::uint32_t>(pos_), 2);
                 advance(2);
-                content = true;
                 continue;
             }
             advance(2);
-            content = true;
             continue;
         }
-        content = true;
         advance();
     }
 
@@ -325,10 +324,6 @@ void Lexer::lexChar(std::vector<Token>& out) {
                static_cast<std::uint32_t>(start),
                static_cast<std::uint32_t>(pos_ - start));
     }
-    // An empty character literal ('') is accepted: the example programs use it
-    // as a zero byte when filling buffers. Semantics treat it as '\\0'.
-    (void)content;
-
     out.push_back(Token{TokenKind::CharLiteral,
                         static_cast<std::uint32_t>(start),
                         static_cast<std::uint32_t>(pos_ - start)});

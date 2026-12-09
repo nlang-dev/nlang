@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> method_basic
+
 class Counter {
     public {
         var v: int;

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> method_void
+
 class A {
     public {
         var x: int;

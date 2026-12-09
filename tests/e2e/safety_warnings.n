@@ -1,0 +1,13 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> safety_warnings
+
+@extern {
+    dot malloc(size: usize) -> int*;
+    dot free(data: int*) -> void;
+};
+
+dot maybe_read(release: bool) -> int {
+    var data: int* = malloc(16);
+    if (release) { free(data); };
+    return data[0];
+};

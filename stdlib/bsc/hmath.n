@@ -1,4 +1,6 @@
-// Basic N standard library: math helpers.
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> hmath
+
 namespace hmath {
     dot pow_int(base: int, exp: int) -> int {
         var r: int = 1;

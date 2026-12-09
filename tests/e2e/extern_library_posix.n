@@ -1,0 +1,11 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> extern_library_posix
+
+@extern("c") {
+    dot getpid() -> int;
+};
+
+dot main() -> sout {
+    if (getpid() <= 0) { return 1; };
+    return 0;
+};

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Common -> Diagnostics
+
 #include "nlang/common/diagnostics.h"
 
 #include <algorithm>
@@ -14,6 +17,7 @@ const char* stageName(Stage stage) {
     case Stage::ForwardCheck: return "forward check";
     case Stage::Backend: return "backend";
     case Stage::Driver: return "driver";
+    case Stage::ACEC: return "ACEC";
     }
     return "unknown";
 }

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> field_assign_compound
+
 class Widget {
     public {
         var field: int;

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Core -> Analyzer
+
 #include "nlang/sema/sema.h"
 
 #include <algorithm>
@@ -268,10 +271,12 @@ void Analyzer::registerDecl(Scope* scope, const Decl& decl) {
                 symbol->kind = Symbol::Kind::Variable;
                 symbol->decl = &decl;
                 symbol->isConst = hasAttribute(decl, "const");
+                symbol->typeNode = item.type.get();
                 if (item.type) {
                     symbol->type = convertType(scope, item.type.get());
                 }
-                declare(scope, std::move(symbol), decl.span);
+                model_.variables[&item].push_back(
+                    declare(scope, std::move(symbol), decl.span));
             }
         }
         break;
@@ -313,8 +318,6 @@ void Analyzer::checkDecl(Scope* scope, const Decl& decl) {
         checkVarDecl(scope, decl);
         break;
     case DeclKind::Extern:
-        checkExtern(scope, decl);
-        break;
     case DeclKind::CompilerCall:
         break;
     }
@@ -332,20 +335,6 @@ void Analyzer::checkFunction(Scope* scope, const Decl& decl) {
     }
 
     for (const auto& variant : decl.variants) {
-        int argumentCount = 0;
-        for (const auto& param : variant.params) {
-            argumentCount += param.type && param.type->variadicLimit >= 0
-                                 ? param.type->variadicLimit
-                                 : 1;
-        }
-        if (argumentCount > 256) {
-            diagnostics_.error(
-                Stage::ForwardCheck, 1, 1,
-                "Amount of arguments bigger, than limit (" +
-                    std::to_string(argumentCount) + " vs. 256). Here:",
-                variant.span);
-        }
-
         Scope* functionScope = pushScope(scope);
 
         for (const auto& param : variant.params) {
@@ -356,6 +345,7 @@ void Analyzer::checkFunction(Scope* scope, const Decl& decl) {
             symbol->name = param.name;
             symbol->kind = Symbol::Kind::Parameter;
             symbol->decl = &decl;
+            symbol->typeNode = param.type.get();
             if (param.type) {
                 symbol->type = convertType(functionScope, param.type.get());
             }
@@ -437,11 +427,6 @@ void Analyzer::checkVarDecl(Scope* scope, const Decl& decl) {
             }
         }
     }
-}
-
-void Analyzer::checkExtern(Scope* scope, const Decl& decl) {
-    (void)scope;
-    (void)decl;
 }
 
 void Analyzer::checkBlock(Scope* scope, const std::vector<StmtPtr>& body) {
@@ -575,12 +560,14 @@ void Analyzer::checkVarStatement(Scope* scope, const Stmt& stmt) {
             symbol->kind = Symbol::Kind::Variable;
             symbol->decl = &decl;
             symbol->isConst = hasAttribute(decl, "const");
+            symbol->typeNode = item.type.get();
             if (item.type) {
                 symbol->type = convertType(scope, item.type.get());
             } else if (item.init) {
                 symbol->type = model_.exprTypes[item.init.get()];
             }
-            declare(scope, std::move(symbol), item.span);
+            model_.variables[&item].push_back(
+                declare(scope, std::move(symbol), item.span));
         }
     }
 }
@@ -635,7 +622,8 @@ Type Analyzer::checkExpr(Scope* scope, const Expr& expr, bool asCallee) {
 
     case ExprKind::Unary: {
         const Type operand = expr.lhs ? checkExpr(scope, *expr.lhs) : Type{};
-        result = expr.text == "!" ? Type{TypeKind::Bool, "bool", nullptr} : operand;
+        if (expr.text == "&") result = Type{TypeKind::Pointer, operand.name + "*", nullptr};
+        else result = expr.text == "!" ? Type{TypeKind::Bool, "bool", nullptr} : operand;
         break;
     }
 

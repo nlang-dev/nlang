@@ -1,2 +1,5 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> default_simple_expr
+
 dot greet(x: int = 5) -> int { return x; };
 dot main() -> sout { if (greet() != 5) { return 1; }; if (greet(9) != 9) { return 2; }; return 0; };

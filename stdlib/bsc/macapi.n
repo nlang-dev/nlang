@@ -1,4 +1,6 @@
-// Minimal macOS bindings (WIP).
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> macapi
+
 namespace macapi {
     @extern {
         dot getpid() -> int;

@@ -1,0 +1,8 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> return_stack_address -> N
+
+dot escape() -> int* {
+    var value: int = 7;
+    return &value;
+};
+dot main() -> int { return escape()[0]; };

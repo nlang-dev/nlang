@@ -1,4 +1,7 @@
-﻿dot foo() -> pos: int { pos = 5; };
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> named_return_fallthrough
+
+dot foo() -> pos: int { pos = 5; };
 dot main() -> int {
     if (foo() != 5) { return 1; };
     return 0;

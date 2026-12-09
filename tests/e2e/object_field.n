@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> object_field
+
 object Box {
     public {
         var v: int;

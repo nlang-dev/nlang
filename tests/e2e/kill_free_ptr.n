@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> kill_free_ptr
+
 @extern {
     dot malloc(usize size) -> char*;
     dot free(char* ptr) -> void;

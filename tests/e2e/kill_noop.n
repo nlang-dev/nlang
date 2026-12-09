@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> kill_noop
+
 dot main() -> sout {
     var x: int = 1;
     kill(x);

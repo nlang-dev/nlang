@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> field_assign_compound
+
 class C {
  public { var n: int; dot inc() -> void { n = n + 1; }; dot get() -> int { return n; }; };
 };

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> while_loop
+
 // Basic while loop example.
 dot main() -> sout {
     var i: int = 0;

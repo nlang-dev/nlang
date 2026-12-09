@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> use
+
 // @use accepted; context switching (UOOP) lowering is not complete yet.
 @use(io);
 

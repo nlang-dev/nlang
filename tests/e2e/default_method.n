@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> default_method
+
 class Box {
     public {
         var v: int;

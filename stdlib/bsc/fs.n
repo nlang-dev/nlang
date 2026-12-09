@@ -1,4 +1,6 @@
-// Basic N standard library: file system wrappers.
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> fs
+
 namespace fs {
     @extern {
         dot fopen(path: char*, mode: char*) -> char*;

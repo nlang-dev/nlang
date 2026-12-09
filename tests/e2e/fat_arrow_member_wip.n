@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> fat_arrow_member_wip
+
 unstable class P {
     public {
         var x: int;

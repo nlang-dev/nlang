@@ -1,0 +1,9 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> helper_stack_escape -> N
+
+dot identity(data: int*) -> int* { return data; };
+dot escape() -> int* {
+    var value: int = 7;
+    return identity(&value);
+};
+dot main() -> int { return escape()[0]; };

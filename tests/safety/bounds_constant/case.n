@@ -1,0 +1,8 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> bounds_constant -> N
+
+dot main() -> int {
+    var data: int[4];
+    data[0] = 1;
+    return data[4];
+};

@@ -1,4 +1,7 @@
-﻿const local var { io = @add("./nested_ns_add_lib.n") };
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> nested_ns_add_main
+
+const local var { io = @add("./nested_ns_add_lib.n") };
 dot main() -> sout {
     var w: int = io::size.get(io::width);
     if (w != 80) { return 1; };

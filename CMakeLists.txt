@@ -1,6 +1,9 @@
-﻿cmake_minimum_required(VERSION 3.25)
+﻿# --==:: N Language. ::==--
+# Module: N -> Build -> CMake
 
-project(nlang VERSION 0.0.3.1 LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.25)
+
+project(nlang VERSION 0.0.3.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,11 +12,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # ---------------------------------------------------------------------------
 # LLVM-C backend
 #
-# Preferred: a binary LLVM installation (LLVM-C.dll + LLVM-C.lib); the llvm-c
-# headers come from third_party/llvm-c, so a development install is not needed.
+# Preferred: a system LLVM development package, or LLVM-C.dll + LLVM-C.lib on
+# Windows using the headers from third_party/llvm-c.
 # Fallback: fetch and build LLVM from source with CMake (slow, one-time).
 # ---------------------------------------------------------------------------
-set(NLANG_LLVM_ROOT "C:/Program Files/LLVM" CACHE PATH "Root of the LLVM installation")
+if(WIN32)
+    set(NLANG_LLVM_DEFAULT_ROOT "C:/Program Files/LLVM")
+else()
+    set(NLANG_LLVM_DEFAULT_ROOT "")
+endif()
+set(NLANG_LLVM_ROOT "${NLANG_LLVM_DEFAULT_ROOT}" CACHE PATH "Root of the LLVM installation")
 option(NLANG_FETCH_LLVM "Fetch and build LLVM when no local LLVM-C is found" ON)
 set(NLANG_LLVM_GIT_TAG "llvmorg-18.1.8" CACHE STRING "LLVM release tag used by the fetch fallback")
 
@@ -22,15 +30,31 @@ find_path(NLANG_LLVM_C_INCLUDE_DIR
     PATHS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/llvm-c/include"
     NO_DEFAULT_PATH)
 
-find_library(NLANG_LLVM_C_IMPLIB
-    NAMES LLVM-C
-    PATHS "${NLANG_LLVM_ROOT}/lib"
-    NO_DEFAULT_PATH)
+if(WIN32)
+    find_library(NLANG_LLVM_C_IMPLIB
+        NAMES LLVM-C
+        PATHS "${NLANG_LLVM_ROOT}/lib"
+        NO_DEFAULT_PATH)
 
-find_file(NLANG_LLVM_C_DLL
-    NAMES LLVM-C.dll
-    PATHS "${NLANG_LLVM_ROOT}/bin"
-    NO_DEFAULT_PATH)
+    find_file(NLANG_LLVM_C_DLL
+        NAMES LLVM-C.dll
+        PATHS "${NLANG_LLVM_ROOT}/bin"
+        NO_DEFAULT_PATH)
+endif()
+
+if(NOT (NLANG_LLVM_C_IMPLIB AND NLANG_LLVM_C_DLL))
+    find_program(NLANG_LLVM_CONFIG_EXECUTABLE
+        NAMES llvm-config llvm-config-23 llvm-config-22 llvm-config-21
+              llvm-config-20 llvm-config-19 llvm-config-18
+        HINTS "${NLANG_LLVM_ROOT}/bin")
+    if(NLANG_LLVM_CONFIG_EXECUTABLE)
+        execute_process(COMMAND "${NLANG_LLVM_CONFIG_EXECUTABLE}" --cmakedir
+            OUTPUT_VARIABLE NLANG_LLVM_CMAKE_DIR
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+    find_package(LLVM CONFIG QUIET HINTS
+        "${NLANG_LLVM_ROOT}/lib/cmake/llvm" "${NLANG_LLVM_CMAKE_DIR}")
+endif()
 
 set(NLANG_LLVM_EXTRA_INCLUDE_DIRS "")
 if(NLANG_LLVM_C_IMPLIB AND NLANG_LLVM_C_DLL AND NLANG_LLVM_C_INCLUDE_DIR)
@@ -40,13 +64,35 @@ if(NLANG_LLVM_C_IMPLIB AND NLANG_LLVM_C_DLL AND NLANG_LLVM_C_INCLUDE_DIR)
         IMPORTED_LOCATION "${NLANG_LLVM_C_DLL}"
         IMPORTED_IMPLIB "${NLANG_LLVM_C_IMPLIB}"
         INTERFACE_INCLUDE_DIRECTORIES "${NLANG_LLVM_C_INCLUDE_DIR}")
+elseif(LLVM_FOUND)
+    if(LLVM_PACKAGE_VERSION VERSION_LESS 18)
+        message(FATAL_ERROR "LLVM 18 or newer is required (found ${LLVM_PACKAGE_VERSION})")
+    endif()
+    foreach(backend X86 AArch64)
+        if(NOT backend IN_LIST LLVM_TARGETS_TO_BUILD)
+            message(FATAL_ERROR "The installed LLVM must include the ${backend} backend")
+        endif()
+    endforeach()
+    message(STATUS "Using LLVM ${LLVM_PACKAGE_VERSION} from ${LLVM_DIR}")
+    add_library(LLVM::LLVMC INTERFACE IMPORTED GLOBAL)
+    if(TARGET LLVM)
+        set(NLANG_LLVM_COMPONENTS LLVM)
+    else()
+        llvm_map_components_to_libnames(NLANG_LLVM_COMPONENTS
+            core support target passes
+            x86codegen x86desc x86info
+            aarch64codegen aarch64desc aarch64info)
+    endif()
+    set_target_properties(LLVM::LLVMC PROPERTIES
+        INTERFACE_LINK_LIBRARIES "${NLANG_LLVM_COMPONENTS}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LLVM_INCLUDE_DIRS}")
 elseif(NLANG_FETCH_LLVM)
     message(STATUS "No local LLVM-C found; fetching LLVM ${NLANG_LLVM_GIT_TAG} (this may take a while)")
     include(FetchContent)
 
     set(LLVM_ENABLE_PROJECTS "" CACHE STRING "" FORCE)
     set(LLVM_ENABLE_RUNTIMES "" CACHE STRING "" FORCE)
-    set(LLVM_TARGETS_TO_BUILD "X86" CACHE STRING "" FORCE)
+    set(LLVM_TARGETS_TO_BUILD "X86;AArch64" CACHE STRING "" FORCE)
     set(LLVM_INCLUDE_TESTS OFF CACHE BOOL "" FORCE)
     set(LLVM_INCLUDE_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(LLVM_INCLUDE_BENCHMARKS OFF CACHE BOOL "" FORCE)
@@ -67,16 +113,20 @@ elseif(NLANG_FETCH_LLVM)
     FetchContent_MakeAvailable(llvm_project)
 
     llvm_map_components_to_libnames(NLANG_LLVM_COMPONENTS
-        core support target x86codegen x86desc x86info x86asmparser)
+        core support target passes
+        x86codegen x86desc x86info
+        aarch64codegen aarch64desc aarch64info)
     add_library(LLVM::LLVMC INTERFACE IMPORTED GLOBAL)
     set_target_properties(LLVM::LLVMC PROPERTIES
-        INTERFACE_LINK_LIBRARIES "${NLANG_LLVM_COMPONENTS}")
+        INTERFACE_LINK_LIBRARIES "${NLANG_LLVM_COMPONENTS}"
+        INTERFACE_INCLUDE_DIRECTORIES
+            "${llvm_project_SOURCE_DIR}/llvm/include;${llvm_project_BINARY_DIR}/include")
     set(NLANG_LLVM_EXTRA_INCLUDE_DIRS
         "${llvm_project_SOURCE_DIR}/llvm/include"
-        "${llvm_project_BINARY_DIR}/llvm/include")
+        "${llvm_project_BINARY_DIR}/include")
 else()
     message(FATAL_ERROR
-        "LLVM-C not found under NLANG_LLVM_ROOT (${NLANG_LLVM_ROOT}) and NLANG_FETCH_LLVM is OFF")
+        "LLVM not found. Install LLVM development files or set NLANG_LLVM_ROOT/LLVM_DIR, or enable NLANG_FETCH_LLVM")
 endif()
 
 find_program(NLANG_CLANG_EXECUTABLE
@@ -108,17 +158,46 @@ endif()
 # ---------------------------------------------------------------------------
 # LLVM backend
 # ---------------------------------------------------------------------------
-add_library(nlang_backend STATIC
-    src/codegen/codegen.cpp)
+add_library(nlang_forwardcheck STATIC src/sema/forward_check.cpp)
+target_link_libraries(nlang_forwardcheck PUBLIC nlang_core)
 
-target_link_libraries(nlang_backend PUBLIC nlang_core PRIVATE LLVM::LLVMC)
-target_include_directories(nlang_backend PRIVATE ${NLANG_LLVM_EXTRA_INCLUDE_DIRS})
+add_library(nlang_llvm STATIC
+    src/llvm/target.cpp
+    src/llvm/verify.cpp
+    src/llvm/passes.cpp)
+target_include_directories(nlang_llvm PUBLIC include ${NLANG_LLVM_EXTRA_INCLUDE_DIRS})
+target_link_libraries(nlang_llvm PUBLIC LLVM::LLVMC)
+
+add_library(nlang_acec STATIC
+    src/acec/acec.cpp
+    src/acec/leaks.cpp)
+target_link_libraries(nlang_acec PUBLIC nlang_core nlang_llvm)
+
+add_library(nlang_postprocess STATIC src/postprocess/postprocess.cpp)
+target_link_libraries(nlang_postprocess PUBLIC nlang_llvm)
+
+add_library(nlang_backend STATIC
+    src/codegen/codegen.cpp
+    src/codegen/prepare.cpp)
+target_link_libraries(nlang_backend PUBLIC nlang_core nlang_llvm)
+
+add_library(nlang_pipeline STATIC src/pipeline/backend.cpp)
+target_link_libraries(nlang_pipeline PUBLIC
+    nlang_backend nlang_acec nlang_postprocess)
 
 if(MSVC)
     target_compile_options(nlang_backend PRIVATE /W4 /permissive- /utf-8)
 else()
     target_compile_options(nlang_backend PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+foreach(component nlang_forwardcheck nlang_llvm nlang_acec nlang_postprocess nlang_pipeline)
+    if(MSVC)
+        target_compile_options(${component} PRIVATE /W4 /permissive- /utf-8)
+    else()
+        target_compile_options(${component} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endforeach()
 
 # ---------------------------------------------------------------------------
 # Compiler executable
@@ -127,7 +206,7 @@ add_executable(nlang
     src/main.cpp
     src/llvm/selftest.cpp)
 
-target_link_libraries(nlang PRIVATE nlang_backend nlang_core LLVM::LLVMC)
+target_link_libraries(nlang PRIVATE nlang_pipeline nlang_forwardcheck)
 target_compile_definitions(nlang PRIVATE
     NLANG_VERSION_STRING="${PROJECT_VERSION}"
     NLANG_DEFAULT_CLANG="${NLANG_CLANG_EXECUTABLE}"
@@ -166,13 +245,13 @@ if(MSVC)
 endif()
 
 add_executable(nlang_sema_tests tests/unit/sema_test.cpp)
-target_link_libraries(nlang_sema_tests PRIVATE nlang_core)
+target_link_libraries(nlang_sema_tests PRIVATE nlang_core nlang_forwardcheck)
 if(MSVC)
     target_compile_options(nlang_sema_tests PRIVATE /W4 /utf-8)
 endif()
 
 add_executable(nlang_codegen_tests tests/unit/codegen_test.cpp)
-target_link_libraries(nlang_codegen_tests PRIVATE nlang_backend nlang_core LLVM::LLVMC)
+target_link_libraries(nlang_codegen_tests PRIVATE nlang_pipeline nlang_forwardcheck)
 if(MSVC)
     target_compile_options(nlang_codegen_tests PRIVATE /W4 /utf-8)
 endif()
@@ -189,6 +268,43 @@ add_test(NAME parser COMMAND nlang_parser_tests)
 add_test(NAME sema COMMAND nlang_sema_tests)
 add_test(NAME codegen COMMAND nlang_codegen_tests)
 add_test(NAME mir COMMAND nlang_mir_tests)
+
+add_executable(nlang_acec_tests tests/unit/acec_test.cpp)
+target_link_libraries(nlang_acec_tests PRIVATE nlang_acec)
+add_test(NAME acec COMMAND nlang_acec_tests)
+
+add_executable(nlang_pipeline_tests tests/unit/pipeline_test.cpp)
+target_link_libraries(nlang_pipeline_tests PRIVATE nlang_pipeline)
+add_test(NAME pipeline_boundaries COMMAND nlang_pipeline_tests)
+
+add_executable(nlang_safety_probe tests/safety/probe.cpp)
+target_link_libraries(nlang_safety_probe PRIVATE nlang_backend nlang_acec nlang_forwardcheck)
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/safety/cases.json")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tests/safety/cases.json" NLANG_SAFETY_CASES)
+string(JSON NLANG_SAFETY_CASE_COUNT LENGTH "${NLANG_SAFETY_CASES}")
+math(EXPR NLANG_SAFETY_LAST_CASE "${NLANG_SAFETY_CASE_COUNT} - 1")
+foreach(case_index RANGE ${NLANG_SAFETY_LAST_CASE})
+    foreach(field id forward acec forward_code acec_code)
+        string(JSON case_${field} GET "${NLANG_SAFETY_CASES}" ${case_index} ${field})
+    endforeach()
+    add_test(NAME safety_${case_id}
+        COMMAND nlang_safety_probe
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/safety/${case_id}/case.n"
+            "${case_forward}" "${case_acec}" "${case_forward_code}" "${case_acec_code}")
+    set_tests_properties(safety_${case_id} PROPERTIES LABELS "safety" TIMEOUT 60)
+endforeach()
+
+
+add_test(NAME safety_cli_matrix
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DCASES=${CMAKE_CURRENT_SOURCE_DIR}/tests/safety/cases.json
+        -DSOURCE_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/tests/safety
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/safety_cli
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_safety_matrix.cmake)
+set_tests_properties(safety_cli_matrix PROPERTIES LABELS "safety" TIMEOUT 180)
 
 add_test(NAME check_hello
     COMMAND nlang --check "${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.n")
@@ -225,10 +341,15 @@ add_test(NAME e2e_array
         -DEXPECTED=16
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 
+if(WIN32)
+    set(NLANG_EXTERN_TEST_SOURCE tests/e2e/extern_library.n)
+else()
+    set(NLANG_EXTERN_TEST_SOURCE tests/e2e/extern_library_posix.n)
+endif()
 add_test(NAME e2e_extern_library
     COMMAND ${CMAKE_COMMAND}
         -DNLANG=$<TARGET_FILE:nlang>
-        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/extern_library.n
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${NLANG_EXTERN_TEST_SOURCE}
         -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_extern_library.exe
         -DEXPECTED=0
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
@@ -858,6 +979,8 @@ add_test(NAME e2e_nlib_preload
         -DEXPECTED=32
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 
+if(WIN32 AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$"
+   AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "ARM64")
 add_test(NAME e2e_postprocess_minimal_link
     COMMAND ${CMAKE_COMMAND}
         -DNLANG=$<TARGET_FILE:nlang>
@@ -866,6 +989,7 @@ add_test(NAME e2e_postprocess_minimal_link
         -DEXPECTED=0
         -DMAXSIZE=1024
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_size.cmake)
+endif()
 
 add_test(NAME e2e_safe_cast_fallback_wip
     COMMAND ${CMAKE_COMMAND}
@@ -1077,3 +1201,54 @@ endforeach()
 add_test(NAME version COMMAND nlang --version)
 set_tests_properties(version PROPERTIES
     PASS_REGULAR_EXPRESSION "nlang ${PROJECT_VERSION}")
+
+add_test(NAME e2e_target_platforms
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.n
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/target_platforms
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_targets.cmake)
+
+add_test(NAME e2e_driver
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/return42.n
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/driver
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_driver.cmake)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME e2e_linux_runtime
+        COMMAND ${CMAKE_COMMAND}
+            -DNLANG=$<TARGET_FILE:nlang>
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/linux_runtime.n
+            -DEXE=${CMAKE_CURRENT_BINARY_DIR}/linux_runtime
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_linux.cmake)
+endif()
+
+add_test(NAME e2e_optimizer_safety
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/optimizer_safety.n
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/optimizer_safety
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_optimizer.cmake)
+
+add_test(NAME e2e_concurrent_compilation
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/return42.n
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/concurrent_compilation
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_concurrent.cmake)
+
+add_test(NAME e2e_safety_warnings
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/safety_warnings.n
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/safety_warnings
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_warnings.cmake)
+
+add_test(NAME e2e_acec_leaks
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/acec_leaks
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_leaks.cmake)
+set_tests_properties(e2e_acec_leaks PROPERTIES LABELS "safety" TIMEOUT 180)

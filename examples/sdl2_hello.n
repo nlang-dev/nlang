@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> sdl2_hello
+
 // WARNING: this example needs SDL2. Pass its library directory to the linker, e.g.
 //   nlang examples/sdl2_hello.n -L "C:\path\to\SDL2" -o sdl2_hello.exe
 // and keep SDL2.dll next to the produced executable.

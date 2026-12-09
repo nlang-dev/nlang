@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Compiler -> Backend -> Codegen
+
 #pragma once
 
 #include "nlang/ast/ast.h"
@@ -6,6 +9,7 @@
 #include "nlang/sema/sema.h"
 
 #include <llvm-c/Core.h>
+#include <llvm-c/TargetMachine.h>
 
 #include <memory>
 #include <string>
@@ -15,11 +19,6 @@
 
 namespace nlang {
 
-// Lowers the typed AST to an LLVM module for x86_64-pc-windows-msvc.
-//
-// M4 covers the core language: functions, scalar locals/globals, arithmetic,
-// comparisons, calls and control flow. Aggregate and object lowering lands in
-// M6/M7.
 class Codegen {
 public:
     Codegen(const Module& module, const SemanticModel& model,
@@ -34,6 +33,7 @@ public:
     bool generate();
 
     LLVMModuleRef module() const { return llvmModule_; }
+    LLVMTargetMachineRef targetMachine() const { return targetMachine_; }
     const std::vector<std::string>& externLibraries() const { return externLibraries_; }
 
     // True when the image is just `main` with no globals (safe to pack tightly).
@@ -52,13 +52,10 @@ public:
     void specializeContractGuards();
 
     void setOptimizationLevel(int level) { optLevel_ = level; }
-    void setTargetTriple(std::string triple) { targetTriple_ = std::move(triple); }
+    void setTargetTriple(std::string triple);
 
-    // Own condition optimization: `x <= K || x > M` becomes one unsigned compare.
-    void fuseRangeChecks() const;
-
-    bool emitIR(const std::string& path, std::string& error) const;
-    bool emitObject(const std::string& path, std::string& error) const;
+    bool emitIR(const std::string& path, std::string& error);
+    bool emitObject(const std::string& path, std::string& error);
 
 private:
     struct FunctionInfo {
@@ -100,6 +97,8 @@ private:
     LLVMValueRef emitBinary(const Expr& expr, LLVMValueRef lhs, LLVMValueRef rhs);
     LLVMValueRef emitAssign(const Expr& expr);
     LLVMValueRef emitCall(const Expr& expr);
+    LLVMValueRef coerceIndex(LLVMValueRef value, const Expr* expression);
+    bool coerceCallArguments(LLVMTypeRef type, std::vector<LLVMValueRef>& args, SourceSpan span);
     LLVMValueRef emitName(const Expr& expr);
     LLVMValueRef emitAddressOf(const Expr& expr);
     Type pointerSemantic(const TypeNode* type) const;
@@ -122,6 +121,7 @@ private:
     void popLoop();
 
     bool terminated() const;
+    LLVMValueRef stderrStream();
     void error(const SourceSpan& span, std::uint32_t section,
                std::uint32_t code, std::string message);
 
@@ -134,6 +134,7 @@ private:
     LLVMContextRef context_ = nullptr;
     LLVMModuleRef llvmModule_ = nullptr;
     LLVMBuilderRef builder_ = nullptr;
+    LLVMTargetMachineRef targetMachine_ = nullptr;
     LLVMBasicBlockRef entryBlock_ = nullptr;
     std::vector<std::string> externLibraries_;
 
@@ -166,7 +167,7 @@ private:
     bool implicitFieldPointer(const std::string& name, FieldInfo& out, LLVMValueRef& ptr);
 
     int optLevel_ = 0;
-    std::string targetTriple_ = "x86_64-pc-windows-msvc";
+    std::string targetTriple_;
     std::vector<ContractGuard> contractGuards_;
     mutable std::unordered_map<const Decl*, LLVMTypeRef> structTypes_;
 

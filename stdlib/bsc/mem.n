@@ -1,4 +1,6 @@
-// Basic N standard library: memory helpers.
+// --==:: N Language. ::==--
+// Module: N -> Stdlib -> bsc -> mem
+
 namespace mem {
     @extern {
         dot malloc(size: int) -> char*;

@@ -1,3 +1,6 @@
-﻿dot main() -> int {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> nlib_preload
+
+dot main() -> int {
     return TYPE_INT_BITS;
 };

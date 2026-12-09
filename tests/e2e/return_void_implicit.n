@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> return_void_implicit
+
 dot f() -> void {
     var x: int = 1;
 };

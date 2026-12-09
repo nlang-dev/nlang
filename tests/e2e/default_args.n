@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> default_args
+
 dot add(a: int, b: int = 2) -> int { return a + b; };
 dot main() -> sout {
     if (add(5) != 7) { return 1; };

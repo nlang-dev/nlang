@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> auto_init
+
 class A {
     public {
         var x: int = 7;

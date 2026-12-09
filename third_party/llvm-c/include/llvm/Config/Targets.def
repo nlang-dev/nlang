@@ -1,13 +1,12 @@
 /* Target list for the vendored LLVM-C headers.
  *
- * nlang only needs the native Windows x86-64 target, so the list is
- * intentionally minimal. Add more entries here if the backend ever needs
- * cross-compilation.
+ * nlang supports x86-64 and AArch64 on Windows and Linux.
  */
 #ifndef LLVM_TARGET
 #define LLVM_TARGET(TargetName)
 #endif
 
 LLVM_TARGET(X86)
+LLVM_TARGET(AArch64)
 
 #undef LLVM_TARGET

@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_str
+
 @add("bsc/str.n");
 
 dot main() -> sout {

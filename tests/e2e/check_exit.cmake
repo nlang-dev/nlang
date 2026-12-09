@@ -1,3 +1,6 @@
+# --==:: N Language. ::==--
+# Module: N -> Tests -> E2E -> check_exit
+
 # Runs the compiler on a source file and checks the produced program's exit code.
 #
 # Required variables:

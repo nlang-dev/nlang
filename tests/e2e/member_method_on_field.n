@@ -1,4 +1,7 @@
-﻿class Inner {
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> member_method_on_field
+
+class Inner {
     public var v: int = 0;
     public dot set(x: int) -> int { this=>v = x; return 0; };
     public dot get() -> int { return this=>v; };

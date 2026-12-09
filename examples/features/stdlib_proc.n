@@ -1,3 +1,6 @@
+// --==:: N Language. ::==--
+// Module: N -> Examples -> features -> stdlib_proc
+
 const local var {
     proc = @add("bsc/proc.n")
 };

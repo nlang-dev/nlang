@@ -1,0 +1,17 @@
+// --==:: N Language. ::==--
+// Module: N -> Tests -> Safety -> reallocation_alias -> N
+
+@extern {
+    dot malloc(size: usize) -> int*;
+    dot realloc(data: int*, size: usize) -> int*;
+    dot free(data: int*) -> void;
+};
+dot main() -> int {
+    var data: int* = malloc(4);
+    if (data == null) { return 0; };
+    data[0] = 7;
+    var alias: int* = data;
+    var replacement: int* = realloc(data, 8);
+    if (replacement == null) { free(data); return 0; };
+    return alias[0];
+};

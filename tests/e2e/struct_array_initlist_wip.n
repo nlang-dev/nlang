@@ -1,4 +1,7 @@
-﻿form P { var x: int, var y: int, var t: int };
+﻿// --==:: N Language. ::==--
+// Module: N -> Tests -> E2E -> struct_array_initlist_wip
+
+form P { var x: int, var y: int, var t: int };
 class G {
     public var body: P[8];
     public oper init() -> int {
