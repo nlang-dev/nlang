@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nlang VERSION 0.0.3.1 LANGUAGES C CXX)
+project(nlang VERSION 0.0.4.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -478,6 +478,14 @@ add_test(NAME e2e_nested_ns_add_mixed_dot
         -DNLANG=$<TARGET_FILE:nlang>
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/nested_ns_add_main.n
         -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_nested_ns_add_mixed_dot.exe
+        -DEXPECTED=0
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
+
+add_test(NAME e2e_nested_namespace_calls
+    COMMAND ${CMAKE_COMMAND}
+        -DNLANG=$<TARGET_FILE:nlang>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/nested_namespace_calls.n
+        -DEXE=${CMAKE_CURRENT_BINARY_DIR}/e2e_nested_namespace_calls.exe
         -DEXPECTED=0
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/check_exit.cmake)
 

@@ -17,3 +17,9 @@ CMakeUserPresets.json
 # be quiet. 
 .secretForRootTool0
 .humanize
+
+# Maybe archives?
+.releases
+
+# Standalone SDL bindings repository
+sdl-for-n

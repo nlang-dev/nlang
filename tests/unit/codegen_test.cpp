@@ -9,6 +9,7 @@
 #include "nlang/common/diagnostics.h"
 #include "nlang/common/source.h"
 #include "nlang/lexer/lexer.h"
+#include "nlang/loader/loader.h"
 #include "nlang/llvm/target.h"
 #include "nlang/parser/parser.h"
 #include "nlang/sema/sema.h"
@@ -48,6 +49,8 @@ struct Fixture {
         nlang::Lexer lexer(sources, id, diagnostics);
         nlang::Parser parser(sources, id, lexer.tokenize(), diagnostics);
         module = parser.parseModule();
+        if (!nlang::loadIncludes(module, std::filesystem::current_path(), sources,
+                                 diagnostics, {})) return;
         analyzer = std::make_unique<nlang::Analyzer>(module, sources, id,
                                                      diagnostics);
         analyzed = analyzer->analyze();
@@ -146,6 +149,68 @@ void testUnknownCall() {
     // WIP: unknown calls are lenient warning+zero fallback to unblock original examples.
     CHECK(f.generated);
     CHECK(f.hasDiagnostic(nlang::Stage::Backend));
+}
+
+void testNestedNamespaceCalls() {
+    Fixture fixture(R"(dot Poll() -> int { return 99; };
+namespace SDL2 {
+    dot Init(flags: int) -> bool { return flags == 32; };
+    namespace Init {
+        dot Video() -> int { return 32; };
+    };
+    namespace Event {
+        dot Poll() -> int { return 42; };
+        namespace Key {
+            namespace Code {
+                dot Escape() -> int { return 27; };
+            };
+        };
+    };
+};
+namespace SDL3 {
+    namespace Event {
+        dot Poll() -> int { return 7; };
+    };
+};
+dot main() -> int {
+    if (!SDL2::Init(SDL2::Init::Video())) { return 1; };
+    return SDL2::Event::Poll() + SDL3::Event::Poll() + SDL2::Event::Key::Code::Escape();
+};)");
+    CHECK(fixture.analyzed);
+    CHECK(fixture.generated);
+    CHECK(!fixture.hasDiagnostic(nlang::Stage::Backend));
+    const auto text = fixture.ir();
+    CHECK(text.find("call i32 @\"SDL2::Init::Video\"()") != std::string::npos);
+    CHECK(text.find("call i32 @\"SDL2::Event::Poll\"()") != std::string::npos);
+    CHECK(text.find("call i32 @\"SDL3::Event::Poll\"()") != std::string::npos);
+    CHECK(text.find("call i32 @\"SDL2::Event::Key::Code::Escape\"()") != std::string::npos);
+    CHECK(text.find("call i32 @Poll()") == std::string::npos);
+}
+
+void testNestedNamespaceExternAndConstants() {
+    Fixture fixture(R"(namespace SDL2 {
+    namespace Raw {
+        @extern { dot native_ready() -> bool; };
+    };
+    namespace Event {
+        namespace Type {
+            const var Quit: int = 256;
+        };
+        dot Ready() -> bool { return SDL2::Raw::native_ready(); };
+    };
+};
+dot main() -> int {
+    if (!SDL2::Event::Ready()) { return 1; };
+    return SDL2::Event::Type::Quit;
+};)");
+    CHECK(fixture.analyzed);
+    CHECK(fixture.generated);
+    CHECK(!fixture.hasDiagnostic(nlang::Stage::Backend));
+    CHECK(!fixture.hasDiagnostic(nlang::Stage::Sema));
+    CHECK(fixture.ir().find("call i1 @native_ready()") != std::string::npos);
+    if (!fixture.generated) return;
+    std::string error;
+    CHECK(nlang::verifyLlvmModule(fixture.codegen->module(), error));
 }
 
 void testExternDeclaration() {
@@ -318,6 +383,8 @@ int main() {
     testReturn42();
     testControlFlow();
     testFunctionCall();
+    testNestedNamespaceCalls();
+    testNestedNamespaceExternAndConstants();
     testUnknownCall();
     testExternDeclaration();
     testCallArgumentCoercion();

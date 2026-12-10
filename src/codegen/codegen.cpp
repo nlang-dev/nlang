@@ -3652,8 +3652,8 @@ LLVMValueRef Codegen::emitCall(const Expr& expr) {
     }
 
     std::string name = callee->path.front();
-    if (callee->path.size() > 1) {
-        name = callee->path[0] + "::" + callee->path[1];
+    for (std::size_t index = 1; index < callee->path.size(); ++index) {
+        name += "::" + callee->path[index];
     }
 
     auto it = functions_.find(name);

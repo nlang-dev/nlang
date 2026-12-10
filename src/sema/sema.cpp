@@ -596,8 +596,14 @@ Type Analyzer::checkExpr(Scope* scope, const Expr& expr, bool asCallee) {
         if (expr.path.empty()) {
             break;
         }
-        const std::string& name = expr.path.front();
+        std::string name = expr.path.front();
+        for (std::size_t index = 1; index < expr.path.size(); ++index) {
+            name += "::" + expr.path[index];
+        }
         Symbol* symbol = lookup(scope, name);
+        if (!symbol && asCallee && expr.path.size() > 1) {
+            symbol = lookup(scope, expr.path.back());
+        }
         if (symbol) {
             model_.references[&expr] = symbol;
             result = symbol->type;

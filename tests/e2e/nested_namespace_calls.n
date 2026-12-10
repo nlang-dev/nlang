@@ -1,0 +1,40 @@
+dot Poll() -> int { return 99; };
+
+namespace SDL2 {
+    dot Init(flags: int) -> bool { return flags == 32; };
+    namespace Init {
+        dot Video() -> int { return 32; };
+    };
+    namespace Raw {
+        @extern { dot abs(value: int) -> int; };
+    };
+    namespace Event {
+        dot Type(value: int) -> int { return value; };
+        namespace Type {
+            const var Quit: int = 256;
+            dot KeyDown() -> int { return 768; };
+        };
+        dot Poll() -> int { return 42; };
+        namespace Key {
+            namespace Code {
+                dot Escape() -> int { return 27; };
+            };
+        };
+    };
+};
+
+namespace SDL3 {
+    namespace Event {
+        dot Poll() -> int { return 7; };
+    };
+};
+
+dot main() -> int {
+    if (!SDL2::Init(SDL2::Init::Video())) { return 1; };
+    if (SDL2::Event::Poll() != 42 || SDL3::Event::Poll() != 7) { return 2; };
+    if (SDL2::Event::Type(SDL2::Event::Type::KeyDown()) != 768) { return 3; };
+    if (SDL2::Event::Type::Quit != 256) { return 4; };
+    if (SDL2::Event::Key::Code::Escape() != 27) { return 5; };
+    if (SDL2::Raw::abs(-42) != 42) { return 6; };
+    return 0;
+};

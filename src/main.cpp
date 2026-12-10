@@ -26,7 +26,11 @@
 #include <string>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <sys/wait.h>
 #endif
 
@@ -180,6 +184,26 @@ int executeCommand(const std::string& command) {
 }
 
 std::string defaultStdlibDir() {
+    std::error_code status;
+    std::filesystem::path executable;
+#ifdef _WIN32
+    std::wstring filename(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, filename.data(),
+                                           static_cast<DWORD>(filename.size()));
+    if (length > 0 && length < filename.size()) {
+        filename.resize(length);
+        executable = filename;
+    }
+#else
+    executable = std::filesystem::read_symlink("/proc/self/exe", status);
+#endif
+    if (!executable.empty()) {
+        const auto bundled = executable.parent_path() / "stdlib";
+        if (std::filesystem::is_directory(bundled, status)) {
+            const auto encoded = bundled.u8string();
+            return std::string(encoded.begin(), encoded.end());
+        }
+    }
     std::string dir = NLANG_STDLIB_DIR;
     if (dir.size() >= 2 && dir.front() == '"' && dir.back() == '"') {
         dir = dir.substr(1, dir.size() - 2);
